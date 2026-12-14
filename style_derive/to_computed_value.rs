@@ -161,13 +161,11 @@ pub fn derive_to_value(
 pub fn derive(input: DeriveInput) -> TokenStream {
     let trait_impl = |from_body, to_body| {
         quote! {
-             #[inline]
              fn from_computed_value(from: &Self::ComputedValue) -> Self {
                  #from_body
              }
 
              #[allow(unused_variables)]
-             #[inline]
              fn to_computed_value(&self, context: &crate::values::computed::Context) -> Self::ComputedValue {
                  #to_body
              }

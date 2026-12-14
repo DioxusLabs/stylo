@@ -52,7 +52,6 @@ pub fn derive(mut input: syn::DeriveInput) -> TokenStream {
     quote! {
         impl #impl_generics crate::values::animated::ToAnimatedZero for #name #ty_generics #where_clause {
             #[allow(unused_variables)]
-            #[inline]
             fn to_animated_zero(&self) -> Result<Self, ()> {
                 match *self {
                     #to_body

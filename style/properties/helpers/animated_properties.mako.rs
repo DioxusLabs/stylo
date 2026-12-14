@@ -96,8 +96,6 @@ struct AnimationValueVariantRepr<T> {
 impl Clone for AnimationValue {
     #[inline]
     fn clone(&self) -> Self {
-        use self::AnimationValue::*;
-
         <%
             [copy, others] = [list(g) for _, g in groupby(animated, key=lambda x: not x.specified_is_copy())]
         %>
@@ -121,6 +119,18 @@ impl Clone for AnimationValue {
                 return out.assume_init();
             }
         }
+
+        self.clone_non_copy()
+    }
+}
+
+impl AnimationValue {
+    #[inline(never)]
+    fn clone_non_copy(&self) -> Self {
+        use self::AnimationValue::*;
+        <%
+            [copy, others] = [list(g) for _, g in groupby(animated, key=lambda x: not x.specified_is_copy())]
+        %>
 
         match *self {
             % for ty, props in groupby(others, key=lambda x: x.animated_type()):
@@ -147,20 +157,12 @@ impl Clone for AnimationValue {
             _ => unsafe { debug_unreachable!() }
         }
     }
-}
 
-impl PartialEq for AnimationValue {
-    #[inline]
-    fn eq(&self, other: &Self) -> bool {
+    #[inline(never)]
+    unsafe fn eq_same_tag(&self, other: &Self) -> bool {
         use self::AnimationValue::*;
 
         unsafe {
-            let this_tag = *(self as *const _ as *const u16);
-            let other_tag = *(other as *const _ as *const u16);
-            if this_tag != other_tag {
-                return false;
-            }
-
             match *self {
                 % for ty, props in groupby(animated, key=lambda x: x.animated_type()):
                 ${" |\n".join("{}(ref this)".format(prop.camel_case) for prop in props)} => {
@@ -178,6 +180,20 @@ impl PartialEq for AnimationValue {
                     *this == other_repr.value
                 },
             }
+        }
+    }
+}
+
+impl PartialEq for AnimationValue {
+    #[inline]
+    fn eq(&self, other: &Self) -> bool {
+        unsafe {
+            let this_tag = *(self as *const _ as *const u16);
+            let other_tag = *(other as *const _ as *const u16);
+            if this_tag != other_tag {
+                return false;
+            }
+            self.eq_same_tag(other)
         }
     }
 }

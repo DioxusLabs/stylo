@@ -234,7 +234,6 @@ fn derive_bitflags(input: &syn::DeriveInput, bitflags: &CssBitflagAttrs) -> Toke
     quote! {
         impl crate::typed_om::ToTyped for #name {
             #[allow(unused_variables)]
-            #[inline]
             fn to_typed(
                 &self,
                 dest: &mut thin_vec::ThinVec<crate::typed_om::TypedValue>,

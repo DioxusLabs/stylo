@@ -63,7 +63,6 @@ fn derive_bitflags(input: &syn::DeriveInput, bitflags: &CssBitflagAttrs) -> Toke
     quote! {
         impl style_traits::ToCss for #name {
             #[allow(unused_variables)]
-            #[inline]
             fn to_css<W>(
                 &self,
                 dest: &mut style_traits::CssWriter<W>,
@@ -116,7 +115,6 @@ pub fn derive(mut input: syn::DeriveInput) -> TokenStream {
     let mut impls = quote! {
         impl #impl_generics style_traits::ToCss for #name #ty_generics #where_clause {
             #[allow(unused_variables)]
-            #[inline]
             fn to_css<W>(
                 &self,
                 dest: &mut style_traits::CssWriter<W>,

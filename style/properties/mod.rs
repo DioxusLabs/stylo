@@ -139,14 +139,19 @@ impl PropertyIdExt for PropertyId {
 }
 
 /// Engine-side extension methods on `ShorthandId`.
-pub trait ShorthandIdExt {
-    /// Try to serialize the given declarations as this shorthand.
+impl stylo_values_core::properties::ShorthandDeclarations for PropertyDeclaration {
+    #[inline]
     fn longhands_to_css(
-        self,
-        declarations: &[&PropertyDeclaration],
+        shorthand: ShorthandId,
+        declarations: &[&Self],
         dest: &mut CssStringWriter,
-    ) -> fmt::Result;
+    ) -> fmt::Result {
+        generated::shorthand_longhands_to_css(shorthand, declarations, dest)
+    }
+}
 
+/// Engine-side extension methods on `ShorthandId`.
+pub trait ShorthandIdExt {
     /// Get the appendable value for a shorthand from a list of declarations.
     fn get_shorthand_appendable_value<'a, 'b: 'a>(
         self,
@@ -155,15 +160,6 @@ pub trait ShorthandIdExt {
 }
 
 impl ShorthandIdExt for ShorthandId {
-    #[inline]
-    fn longhands_to_css(
-        self,
-        declarations: &[&PropertyDeclaration],
-        dest: &mut CssStringWriter,
-    ) -> fmt::Result {
-        generated::shorthand_longhands_to_css(self, declarations, dest)
-    }
-
     /// Returns the optional appendable value.
     fn get_shorthand_appendable_value<'a, 'b: 'a>(
         self,

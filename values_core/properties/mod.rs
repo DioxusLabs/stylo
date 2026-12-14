@@ -961,3 +961,26 @@ impl<'a> PropertyDeclarationId<'a> {
         }
     }
 }
+
+/// Implemented by `style::properties::PropertyDeclaration` so `ShorthandId::longhands_to_css`
+/// remains an inherent method without `stylo_values_core` depending on `PropertyDeclaration`.
+pub trait ShorthandDeclarations: Sized {
+    /// Serialize the given declarations as `shorthand`.
+    fn longhands_to_css(
+        shorthand: ShorthandId,
+        declarations: &[&Self],
+        dest: &mut style_traits::CssStringWriter,
+    ) -> fmt::Result;
+}
+
+impl ShorthandId {
+    /// Try to serialize the given declarations as this shorthand.
+    #[inline]
+    pub fn longhands_to_css<D: ShorthandDeclarations>(
+        self,
+        declarations: &[&D],
+        dest: &mut style_traits::CssStringWriter,
+    ) -> fmt::Result {
+        D::longhands_to_css(self, declarations, dest)
+    }
+}

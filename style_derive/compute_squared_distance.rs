@@ -51,7 +51,6 @@ pub fn derive(mut input: DeriveInput) -> TokenStream {
     quote! {
         impl #impl_generics crate::values::distance::ComputeSquaredDistance for #name #ty_generics #where_clause {
             #[allow(unused_variables, unused_imports)]
-            #[inline]
             fn compute_squared_distance(
                 &self,
                 other: &Self,

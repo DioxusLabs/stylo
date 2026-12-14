@@ -108,8 +108,6 @@ struct PropertyDeclarationVariantRepr<T> {
 impl Clone for PropertyDeclaration {
     #[inline]
     fn clone(&self) -> Self {
-        use self::PropertyDeclaration::*;
-
         <%
             [copy, others] = [list(g) for _, g in groupby(data.declaration_variants, key=lambda x: not x["copy"])]
         %>
@@ -135,6 +133,18 @@ impl Clone for PropertyDeclaration {
                 return out.assume_init();
             }
         }
+
+        self.clone_non_copy()
+    }
+}
+
+impl PropertyDeclaration {
+    #[inline(never)]
+    fn clone_non_copy(&self) -> Self {
+        use self::PropertyDeclaration::*;
+        <%
+            [copy, others] = [list(g) for _, g in groupby(data.declaration_variants, key=lambda x: not x["copy"])]
+        %>
 
         // This function ensures that all properties not handled above
         // do not have a specified value implements Copy. If you hit
@@ -181,21 +191,12 @@ impl Clone for PropertyDeclaration {
             % endfor
         }
     }
-}
 
-impl PartialEq for PropertyDeclaration {
-    #[inline]
-    fn eq(&self, other: &Self) -> bool {
+    #[inline(never)]
+    unsafe fn eq_same_tag(&self, other: &Self) -> bool {
         use self::PropertyDeclaration::*;
 
         unsafe {
-            let this_repr =
-                &*(self as *const _ as *const PropertyDeclarationVariantRepr<()>);
-            let other_repr =
-                &*(other as *const _ as *const PropertyDeclarationVariantRepr<()>);
-            if this_repr.tag != other_repr.tag {
-                return false;
-            }
             match *self {
                 % for ty, vs in groupby(data.declaration_variants, key=lambda x: x["type"]):
                 ${" |\n".join("{}(ref this)".format(v["name"]) for v in vs)} => {
@@ -209,8 +210,24 @@ impl PartialEq for PropertyDeclaration {
     }
 }
 
-impl MallocSizeOf for PropertyDeclaration {
+impl PartialEq for PropertyDeclaration {
     #[inline]
+    fn eq(&self, other: &Self) -> bool {
+        unsafe {
+            let this_repr =
+                &*(self as *const _ as *const PropertyDeclarationVariantRepr<()>);
+            let other_repr =
+                &*(other as *const _ as *const PropertyDeclarationVariantRepr<()>);
+            if this_repr.tag != other_repr.tag {
+                return false;
+            }
+            self.eq_same_tag(other)
+        }
+    }
+}
+
+impl MallocSizeOf for PropertyDeclaration {
+    #[inline(never)]
     fn size_of(&self, ops: &mut MallocSizeOfOps) -> usize {
         use self::PropertyDeclaration::*;
 
@@ -1698,7 +1715,7 @@ impl ComputedValues {
 % if not prop.logical:
 % if prop.has_borrowed_getter() and prop.ident not in style_struct_getters:
     /// Gets a reference to the computed value of a given property.
-    #[inline(always)]
+    #[inline]
     #[allow(non_snake_case)]
     pub fn get_${prop.ident}(
         &self
@@ -1713,7 +1730,7 @@ impl ComputedValues {
 
     /// Clones the computed value of a given property. Prefer `get_${prop.ident}`
     /// where a reference is enough.
-    #[inline(always)]
+    #[inline]
     #[allow(non_snake_case)]
     pub fn slow_clone_${prop.ident}(
         &self,
@@ -1722,7 +1739,7 @@ impl ComputedValues {
     }
 
     /// Gets the computed value of a given property.
-    #[inline(always)]
+    #[inline]
     #[allow(non_snake_case)]
     pub fn ${prop.ident}_equals(&self, other: &Self) -> bool {
         self.get_${prop.style_struct.name_lower}().${prop.ident}_equals(other.get_${prop.style_struct.name_lower}())
@@ -1746,6 +1763,22 @@ impl ComputedValues {
             % for specified_type, props in groupby(data.longhands, key=lambda x: x.specified_type()):
             <% props = list(props) %>
             ${" |\n".join("LonghandId::{}".format(p.camel_case) for p in props)} => {
+                % if engine == "servo":
+                let value = match property_id {
+                    % for prop in props:
+                    % if not prop.logical:
+                    LonghandId::${prop.camel_case} => &self.get_${prop.style_struct.name_lower}().${prop.ident},
+                    % endif
+                    % endfor
+                    _ => unsafe { debug_unreachable!() },
+                };
+                if let Some(c) = context {
+                    c.current_longhand = Some(property_id);
+                    value.clone().to_resolved_value(c).to_css(&mut dest)
+                } else {
+                    value.to_css(&mut dest)
+                }
+                % else:
                 let value = match property_id {
                     % for prop in props:
                     % if not prop.logical:
@@ -1760,6 +1793,7 @@ impl ComputedValues {
                 } else {
                     value.to_css(&mut dest)
                 }
+                % endif
             }
             % endfor
         }
@@ -1779,7 +1813,11 @@ impl ComputedValues {
                 let value = match property_id {
                     % for prop in props:
                     % if not prop.logical:
+                    % if engine == "servo":
+                    LonghandId::${prop.camel_case} => &self.get_${prop.style_struct.name_lower}().${prop.ident},
+                    % else:
                     LonghandId::${prop.camel_case} => self.slow_clone_${prop.ident}(),
+                    % endif
                     % endif
                     % endfor
                     _ => unsafe { debug_unreachable!() },
@@ -1801,6 +1839,24 @@ impl ComputedValues {
             % for specified_type, props in groupby(data.longhands, key=lambda x: x.specified_type()):
             <% props = list(props) %>
             ${" |\n".join("LonghandId::{}".format(p.camel_case) for p in props)} => {
+                % if engine == "servo":
+                let value = match physical_property_id {
+                    % for prop in props:
+                    % if not prop.logical:
+                    LonghandId::${prop.camel_case} => &self.get_${prop.style_struct.name_lower}().${prop.ident},
+                    % endif
+                    % endfor
+                    _ => unsafe { debug_unreachable!() },
+                };
+                let specified = if let Some(c) = context {
+                    c.current_longhand = Some(physical_property_id);
+                    let resolved = value.clone().to_resolved_value(c);
+                    let computed_value = ToResolvedValue::from_resolved_value(resolved);
+                    ToComputedValue::from_computed_value(&computed_value)
+                } else {
+                    ToComputedValue::from_computed_value(value)
+                };
+                % else:
                 let mut computed_value = match physical_property_id {
                     % for prop in props:
                     % if not prop.logical:
@@ -1815,6 +1871,7 @@ impl ComputedValues {
                     computed_value = ToResolvedValue::from_resolved_value(resolved);
                 }
                 let specified = ToComputedValue::from_computed_value(&computed_value);
+                % endif
                 % if props[0].boxed:
                 let specified = Box::new(specified);
                 % endif

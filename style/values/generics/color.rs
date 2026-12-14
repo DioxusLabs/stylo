@@ -17,7 +17,7 @@ use style_traits::{CssWriter, ToCss, owned_slice::OwnedSlice};
 
 /// This struct represents a combined color from a numeric color and
 /// the current foreground color (currentcolor keyword).
-#[derive(Clone, Debug, MallocSizeOf, PartialEq, ToAnimatedValue, ToShmem)]
+#[derive(Debug, MallocSizeOf, PartialEq, ToAnimatedValue, ToShmem)]
 #[repr(C)]
 pub enum GenericColor<Percentage> {
     /// The actual numeric color.
@@ -30,6 +30,31 @@ pub enum GenericColor<Percentage> {
     ColorMix(Box<GenericColorMix<Self, Percentage>>),
     /// The contrast-color() function.
     ContrastColor(Box<Self>),
+}
+
+impl<Percentage: Clone> Clone for GenericColor<Percentage> {
+    #[inline]
+    fn clone(&self) -> Self {
+        match *self {
+            Self::Absolute(c) => Self::Absolute(c),
+            Self::CurrentColor => Self::CurrentColor,
+            _ => self.clone_slow(),
+        }
+    }
+}
+
+impl<Percentage: Clone> GenericColor<Percentage> {
+    #[cold]
+    #[inline(never)]
+    fn clone_slow(&self) -> Self {
+        match self {
+            Self::Absolute(c) => Self::Absolute(*c),
+            Self::CurrentColor => Self::CurrentColor,
+            Self::ColorFunction(f) => Self::ColorFunction(f.clone()),
+            Self::ColorMix(m) => Self::ColorMix(m.clone()),
+            Self::ContrastColor(c) => Self::ContrastColor(c.clone()),
+        }
+    }
 }
 
 /// Determines how color-mix items are interpreted and how the result is finalized.

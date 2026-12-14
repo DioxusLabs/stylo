@@ -11,12 +11,10 @@ use synstructure::BindStyle;
 pub fn derive(input: DeriveInput) -> TokenStream {
     let trait_impl = |from_body, to_body| {
         quote! {
-             #[inline]
              fn from_animated_value(from: Self::AnimatedValue) -> Self {
                  #from_body
              }
 
-             #[inline]
              fn to_animated_value(self, context: &crate::values::animated::Context) -> Self::AnimatedValue {
                  #to_body
              }

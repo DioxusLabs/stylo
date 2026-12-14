@@ -279,7 +279,6 @@ pub fn derive(mut input: DeriveInput) -> TokenStream {
 
     let parse_trait_impl = quote! {
         impl #impl_generics crate::parser::Parse for #name #ty_generics #where_clause {
-            #[inline]
             fn parse(
                 #context_ident: &crate::parser::ParserContext,
                 input: &mut cssparser::Parser,
@@ -300,7 +299,6 @@ pub fn derive(mut input: DeriveInput) -> TokenStream {
     let methods_impl = quote! {
         impl #name {
             /// Parse this keyword.
-            #[inline]
             pub fn parse(
                 input: &mut cssparser::Parser,
             ) -> Result<Self, style_traits::ParseError> {
@@ -311,7 +309,6 @@ pub fn derive(mut input: DeriveInput) -> TokenStream {
             }
 
             /// Parse this keyword from a string slice.
-            #[inline]
             pub fn from_ident(ident: &str) -> Result<Self, ()> {
                 cssparser::match_ignore_ascii_case! { ident,
                     #match_keywords

@@ -1106,19 +1106,17 @@ impl<L: CalcNodeLeaf> CalcNode<L> {
         self.map_leaves_internal(&mut map)
     }
 
-    fn map_leaves_internal<O, F>(&self, map: &mut F) -> CalcNode<O>
+    fn map_leaves_internal<O>(&self, map: &mut dyn FnMut(&L) -> O) -> CalcNode<O>
     where
         O: CalcNodeLeaf,
-        F: FnMut(&L) -> O,
     {
-        fn map_children<L, O, F>(
+        fn map_children<L, O>(
             children: &[CalcNode<L>],
-            map: &mut F,
+            map: &mut dyn FnMut(&L) -> O,
         ) -> crate::OwnedSlice<CalcNode<O>>
         where
             L: CalcNodeLeaf,
             O: CalcNodeLeaf,
-            F: FnMut(&L) -> O,
         {
             children
                 .iter()
@@ -1270,10 +1268,10 @@ impl<L: CalcNodeLeaf> CalcNode<L> {
         L::new_from_typed_value(value, ty)
     }
 
-    fn resolve_internal<F>(&self, leaf_to_output_fn: &mut F) -> Result<(f32, NumericType), ()>
-    where
-        F: FnMut(&L) -> Result<L, ()>,
-    {
+    fn resolve_internal(
+        &self,
+        leaf_to_output_fn: &mut dyn FnMut(&L) -> Result<L, ()>,
+    ) -> Result<(f32, NumericType), ()> {
         match self {
             Self::Leaf(l) => {
                 let result = leaf_to_output_fn(l)?;

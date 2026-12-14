@@ -50,6 +50,24 @@ pub fn derive(mut input: syn::DeriveInput) -> TokenStream {
     let name = &input.ident;
     let (impl_generics, ty_generics, where_clause) = input.generics.split_for_impl();
 
+    let is_unit_only_enum = input.generics.params.is_empty()
+        && matches!(&input.data, syn::Data::Enum(e) if !e.variants.is_empty() && e.variants.iter().all(|v| v.fields.is_empty()));
+
+    if is_unit_only_enum {
+        return quote! {
+            impl ::to_shmem::ToShmem for #name {
+                #[inline]
+                fn to_shmem(
+                    &self,
+                    _builder: &mut ::to_shmem::SharedMemoryBuilder,
+                ) -> ::to_shmem::Result<Self> {
+                    const { assert!(!::std::mem::needs_drop::<Self>()) };
+                    Ok(::std::mem::ManuallyDrop::new(unsafe { ::std::ptr::read(self) }))
+                }
+            }
+        };
+    }
+
     quote! {
         impl #impl_generics ::to_shmem::ToShmem for #name #ty_generics #where_clause {
             #[allow(unused_variables, unreachable_code)]

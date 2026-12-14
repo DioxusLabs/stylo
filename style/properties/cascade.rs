@@ -976,7 +976,7 @@ impl<'a> Cascade<'a> {
             },
             WritingMode | Direction | TextOrientation => {
                 context.builder.writing_mode =
-                    crate::logical_geometry::WritingMode::new(context.builder.get_inherited_box());
+                    { let ib = context.builder.get_inherited_box(); crate::logical_geometry::WritingMode::from_properties(*ib.get_direction(), *ib.get_writing_mode(), *ib.get_text_orientation()) };
                 context.sync_snapshot();
             },
             Zoom => {

@@ -421,7 +421,7 @@ macro_rules! font_feature_values_blocks {
                                 if let Err((error, slice, location)) = declaration {
                                     // TODO(emilio): Maybe add a more specific error kind for
                                     // font-feature-values descriptors.
-                                    let error = ContextualParseError::UnsupportedPropertyDeclaration(slice, error, &[]);
+                                    let error = ContextualParseError::UnsupportedPropertyDeclaration(slice, error);
                                     self.context.log_css_error(location, error);
                                 }
                             }

@@ -6,7 +6,7 @@
 
 #![deny(missing_docs)]
 
-use super::{
+use super::{ShorthandIdExt, 
     AllShorthand, ComputedValues, LogicalGroupSet, LonghandIdSet, LonghandIdSetIterator,
     NonCustomPropertyId, NonCustomPropertyIdSet, PropertyDeclaration, PropertyDeclarationId,
     PropertyId, ShorthandId, SourcePropertyDeclaration, SourcePropertyDeclarationDrain,
@@ -92,28 +92,7 @@ pub struct SourcePropertyDeclarationUpdate {
     any_removal: bool,
 }
 
-/// A declaration [importance][importance].
-///
-/// [importance]: https://drafts.csswg.org/css-cascade/#importance
-#[derive(Clone, Copy, Debug, Eq, Hash, MallocSizeOf, PartialEq, Default)]
-pub enum Importance {
-    /// Indicates a declaration without `!important`.
-    #[default]
-    Normal,
-
-    /// Indicates a declaration with `!important`.
-    Important,
-}
-
-impl Importance {
-    /// Return whether this is an important declaration.
-    pub fn important(self) -> bool {
-        match self {
-            Self::Normal => false,
-            Self::Important => true,
-        }
-    }
-}
+pub use stylo_values_core::properties::Importance;
 
 /// A set of properties.
 #[derive(Clone, Debug, ToShmem, Default, MallocSizeOf)]
@@ -1767,7 +1746,7 @@ fn report_one_css_error(
     }
 
     let error =
-        ContextualParseError::UnsupportedPropertyDeclaration(&error_string, error, selectors);
+        ContextualParseError::UnsupportedPropertyDeclaration(&error_string, error);
     context.log_css_error(location, error);
 }
 

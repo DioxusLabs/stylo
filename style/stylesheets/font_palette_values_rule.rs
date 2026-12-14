@@ -79,9 +79,6 @@ impl OneOrMoreSeparated for FontPaletteOverrideColor {
     type S = Comma;
 }
 
-impl OneOrMoreSeparated for FamilyName {
-    type S = Comma;
-}
 
 #[allow(missing_docs)]
 #[derive(Clone, Debug, MallocSizeOf, PartialEq, ToCss, ToShmem)]

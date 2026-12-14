@@ -13,6 +13,11 @@ members = [
     "style_traits",
     "to_shmem",
     "to_shmem_derive",
+    "values_core",
+    "values_box",
+    "values_position",
+    "values_graphics",
+    "values_text_ui",
 ]
 default-members = ["style"]
 
@@ -33,5 +38,10 @@ stylo_atoms     = { version = "0.26.0", path = "./stylo_atoms" }
 dom             = { version = "0.26.0", path = "./stylo_dom", package = "stylo_dom" }
 style_traits    = { version = "0.26.0", path = "./style_traits", features = ["servo"], package = "stylo_traits"}
 style_derive    = { version = "0.26.0", path = "./style_derive", package = "stylo_derive"}
+stylo_values_core     = { version = "0.26.0", path = "./values_core" }
+stylo_values_box      = { version = "0.26.0", path = "./values_box" }
+stylo_values_position = { version = "0.26.0", path = "./values_position" }
+stylo_values_graphics = { version = "0.26.0", path = "./values_graphics" }
+stylo_values_text_ui  = { version = "0.26.0", path = "./values_text_ui" }
 
 # Note: external dependencies not specified here because this file isn’t synchronized with Gecko

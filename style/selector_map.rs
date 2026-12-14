@@ -24,14 +24,7 @@ use smallvec::SmallVec;
 use std::borrow::Borrow;
 use std::hash::{BuildHasherDefault, Hash, Hasher};
 
-/// A hasher implementation that doesn't hash anything, because it expects its
-/// input to be a suitable u64 or u32 hash.
-#[derive(Default)]
-pub struct PrecomputedHasher {
-    hash: u64,
-    #[cfg(debug_assertions)]
-    initialized: bool,
-}
+pub use stylo_values_core::selector_map::{PrecomputedHashMap, PrecomputedHashSet, PrecomputedHasher};
 
 /// A vector of relevant attributes, that can be useful for revalidation.
 pub type RelevantAttributes = thin_vec::ThinVec<LocalName>;
@@ -56,53 +49,6 @@ const RARE_PSEUDO_CLASS_STATES: ElementState = ElementState::from_bits_retain(
         | ElementState::HEADING_LEVEL_BITS.bits(),
 );
 
-/// A simple alias for a hashmap using PrecomputedHasher.
-pub type PrecomputedHashMap<K, V> = HashMap<K, V, BuildHasherDefault<PrecomputedHasher>>;
-
-/// A simple alias for a hashset using PrecomputedHasher.
-pub type PrecomputedHashSet<K> = HashSet<K, BuildHasherDefault<PrecomputedHasher>>;
-
-impl Hasher for PrecomputedHasher {
-    #[inline]
-    fn write(&mut self, _: &[u8]) {
-        unreachable!(
-            "Called into PrecomputedHasher with something that isn't \
-             a u64 or u32"
-        )
-    }
-
-    #[inline]
-    fn write_u32(&mut self, i: u32) {
-        #[cfg(debug_assertions)]
-        debug_assert!(!self.initialized);
-        debug_assert_eq!(self.hash, 0);
-        let extended = i as u64;
-        self.hash = (extended << 32) | extended;
-        #[cfg(debug_assertions)]
-        {
-            self.initialized = true;
-        }
-    }
-
-    #[inline]
-    fn write_u64(&mut self, i: u64) {
-        #[cfg(debug_assertions)]
-        debug_assert!(!self.initialized);
-        debug_assert_eq!(self.hash, 0);
-        self.hash = i;
-        #[cfg(debug_assertions)]
-        {
-            self.initialized = true;
-        }
-    }
-
-    #[inline]
-    fn finish(&self) -> u64 {
-        #[cfg(debug_assertions)]
-        debug_assert!(self.initialized);
-        self.hash
-    }
-}
 
 /// A trait to abstract over a given selector map entry.
 pub trait SelectorMapEntry: Sized + Clone {

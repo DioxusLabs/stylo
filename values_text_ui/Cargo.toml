@@ -1,0 +1,61 @@
+[package]
+name = "stylo_values_text_ui"
+version.workspace = true
+authors = ["The Servo Project Developers"]
+license = "MPL-2.0"
+edition = "2024"
+
+[lib]
+name = "stylo_values_text_ui"
+path = "lib.rs"
+doctest = false
+
+[features]
+default = ["servo"]
+gecko = []
+servo = [
+    "stylo_values_core/servo",
+    "cssparser/serde",
+    "malloc_size_of/servo",
+    "serde",
+    "servo_arc/servo",
+    "stylo_atoms",
+    "style_traits/servo",
+    "to_shmem/servo",
+]
+
+[dependencies]
+stylo_values_core = { workspace = true }
+app_units = "0.7.8"
+arrayvec = "0.7"
+bitflags = "2"
+cssparser = "0.38"
+derive_more = { version = "2", features = ["add", "add_assign", "deref", "deref_mut", "from"] }
+euclid = "0.22"
+hashbrown = "0.17"
+icu_segmenter = { version = "2", default-features = false, features = ["compiled_data", "lstm"] }
+itertools = "0.14"
+log = "0.4"
+malloc_size_of = { workspace = true }
+malloc_size_of_derive = "0.1"
+new_debug_unreachable = "1.0"
+num-derive = "0.4"
+num-integer = "0.1"
+num-traits = "0.2"
+rustc-hash = "2.1.1"
+selectors = { workspace = true }
+serde = { version = "1.0", optional = true, features = ["derive"] }
+servo_arc = { workspace = true }
+smallbitvec = "2.3.0"
+smallvec = "1.0"
+static_assertions = "1.1"
+static_prefs = { workspace = true }
+strum = "0.28"
+strum_macros = "0.28"
+style_derive = { workspace = true }
+style_traits = { workspace = true }
+stylo_atoms = { workspace = true, optional = true }
+thin-vec = { version = "0.2.1", features = ["serde"] }
+to_shmem = { workspace = true }
+to_shmem_derive = { workspace = true }
+void = "1.0.2"

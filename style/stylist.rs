@@ -1872,7 +1872,7 @@ impl Stylist {
     where
         E: TElement + 'a,
     {
-        let mut shadow_root = scope.get_shadow_root_for_scoped(element);
+        let mut shadow_root = crate::rule_tree::get_shadow_root_for_scoped(scope, element);
         // https://drafts.csswg.org/css-shadow/#tree-scoped-name-global
         // "First search only the tree-scoped names associated with the same root as the tree-scoped reference."
         while let Some(r) = shadow_root {

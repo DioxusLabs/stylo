@@ -373,7 +373,7 @@ impl<'a, 'b: 'a> StyleAdjuster<'a, 'b> {
                 .mutate_inherited_box()
                 .set_writing_mode(WritingMode::HorizontalTb);
             self.style.writing_mode =
-                logical_geometry::WritingMode::new(self.style.get_inherited_box());
+                { let ib = self.style.get_inherited_box(); logical_geometry::WritingMode::from_properties(*ib.get_direction(), *ib.get_writing_mode(), *ib.get_text_orientation()) };
         }
     }
 

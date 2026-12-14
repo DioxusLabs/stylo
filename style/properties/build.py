@@ -25,15 +25,31 @@ OUT_DIR = os.environ.get("OUT_DIR", "")
 
 
 def main():
-    usage = "Usage: %s [ servo | gecko ]" % sys.argv[0]
+    usage = "Usage: %s [ servo | gecko ] [--mode=full|ids]" % sys.argv[0]
     if len(sys.argv) < 2:
         abort(usage)
     engine = sys.argv[1]
+    mode = "full"
+    for arg in sys.argv[2:]:
+        if arg.startswith("--mode="):
+            mode = arg.split("=", 1)[1]
 
     if engine not in ["servo", "gecko"]:
         abort(usage)
 
     properties = data.PropertiesData(engine)
+    if mode == "ids":
+        ids_template = os.path.join(BASE, "prop_ids.mako.rs")
+        ids_file = render(
+            ids_template,
+            engine=engine,
+            data=properties,
+            __file__=ids_template,
+            OUT_DIR=OUT_DIR,
+        )
+        write(OUT_DIR, "prop_ids.rs", ids_file)
+        return
+
     properties_template = os.path.join(BASE, "properties.mako.rs")
     properties_file = render(
         properties_template,

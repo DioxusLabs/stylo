@@ -17,7 +17,7 @@ use smallvec::SmallVec;
 use std::io::{self, Write};
 
 mod core;
-pub mod level;
+pub use stylo_values_core::rule_tree::level;
 mod map;
 mod source;
 mod unsafe_box;
@@ -439,4 +439,38 @@ impl<'a> Iterator for SelfAndAncestors<'a> {
             self.current = node.parent();
         })
     }
+}
+
+/// Get the shadow root corresponding to the shadow cascade order, from the given element.
+pub fn get_shadow_root_for_scoped<E: crate::dom::TElement>(
+    scope: CascadeLevel,
+    element: E,
+) -> Option<<<E as crate::dom::TElement>::ConcreteNode as crate::dom::TNode>::ConcreteShadowRoot> {
+    use crate::dom::{TElement, TNode, TShadowRoot};
+    let mut cascade_order = scope.shadow_order().0;
+    if cascade_order < 0 {
+        let element = element.ultimate_originating_element();
+        let mut slot = element.assigned_slot();
+        while let Some(s) = slot {
+            cascade_order += 1;
+            if cascade_order == 0 {
+                return s.containing_shadow();
+            }
+            slot = s.assigned_slot();
+        }
+        if cascade_order != -1 {
+            return None;
+        }
+        return element.shadow_root();
+    }
+    debug_assert!(cascade_order >= 0);
+    let mut containing_shadow = element.containing_shadow();
+    while let Some(s) = containing_shadow {
+        if cascade_order == 0 {
+            break;
+        }
+        cascade_order -= 1;
+        containing_shadow = s.host().containing_shadow();
+    }
+    containing_shadow
 }

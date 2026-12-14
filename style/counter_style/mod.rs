@@ -29,169 +29,7 @@ pub use crate::properties::counter_style::{DescriptorId, DescriptorParser, Descr
 
 /// https://drafts.csswg.org/css-counter-styles/#typedef-symbols-type
 #[allow(missing_docs)]
-#[derive(
-    Clone,
-    Copy,
-    Debug,
-    Deserialize,
-    Eq,
-    MallocSizeOf,
-    Parse,
-    PartialEq,
-    Serialize,
-    ToComputedValue,
-    ToCss,
-    ToResolvedValue,
-    ToShmem,
-)]
-#[repr(u8)]
-pub enum SymbolsType {
-    Cyclic,
-    Numeric,
-    Alphabetic,
-    Symbolic,
-    Fixed,
-}
-
-/// <https://drafts.csswg.org/css-counter-styles/#typedef-counter-style>
-///
-/// Note that 'none' is not a valid name, but we include this (along with String) for space
-/// efficiency when storing list-style-type.
-#[derive(
-    Clone, Debug, Eq, MallocSizeOf, PartialEq, ToComputedValue, ToCss, ToResolvedValue, ToShmem,
-)]
-#[repr(u8)]
-pub enum CounterStyle {
-    /// The 'none' value.
-    None,
-    /// `<counter-style-name>`
-    Name(CustomIdent),
-    /// `symbols()`
-    #[css(function)]
-    Symbols {
-        /// The <symbols-type>, or symbolic if not specified.
-        #[css(skip_if = "is_symbolic")]
-        ty: SymbolsType,
-        /// The actual symbols.
-        symbols: Symbols,
-    },
-    /// A single string value, useful for `<list-style-type>`.
-    String(AtomString),
-}
-
-#[inline]
-fn is_symbolic(symbols_type: &SymbolsType) -> bool {
-    *symbols_type == SymbolsType::Symbolic
-}
-
-impl CounterStyle {
-    /// disc value
-    pub fn disc() -> Self {
-        CounterStyle::Name(CustomIdent(atom!("disc")))
-    }
-
-    /// decimal value
-    pub fn decimal() -> Self {
-        CounterStyle::Name(CustomIdent(atom!("decimal")))
-    }
-
-    /// Is this a bullet? (i.e. `list-style-type: disc|circle|square|disclosure-closed|disclosure-open`)
-    #[inline]
-    pub fn is_bullet(&self) -> bool {
-        match self {
-            CounterStyle::Name(CustomIdent(name)) => {
-                name == &atom!("disc")
-                    || name == &atom!("circle")
-                    || name == &atom!("square")
-                    || name == &atom!("disclosure-closed")
-                    || name == &atom!("disclosure-open")
-            },
-            _ => false,
-        }
-    }
-
-    /// Returns whether this is a particular name.
-    pub fn is_name(&self, name: &Atom) -> bool {
-        match *self {
-            CounterStyle::Name(CustomIdent(ref n)) => n == name,
-            _ => false,
-        }
-    }
-}
-
-bitflags! {
-    #[derive(Clone, Copy)]
-    /// Flags to control parsing of counter styles.
-    pub struct CounterStyleParsingFlags: u8 {
-        /// Whether `none` is allowed.
-        const ALLOW_NONE = 1 << 0;
-        /// Whether a bare string is allowed.
-        const ALLOW_STRING = 1 << 1;
-    }
-}
-
-impl CounterStyle {
-    /// Parse a counter style, and optionally none|string (for list-style-type).
-    pub fn parse(
-        context: &ParserContext,
-        input: &mut Parser,
-        flags: CounterStyleParsingFlags,
-    ) -> Result<Self, ParseError> {
-        use self::CounterStyleParsingFlags as Flags;
-        match input.next()? {
-            Token::QuotedString(string) if flags.intersects(Flags::ALLOW_STRING) => {
-                Ok(Self::String(AtomString::from(string.as_ref())))
-            },
-            Token::Ident(ident) => {
-                if flags.intersects(Flags::ALLOW_NONE) && ident.eq_ignore_ascii_case("none") {
-                    return Ok(Self::None);
-                }
-                Ok(Self::Name(counter_style_name_from_ident(ident)?))
-            },
-            Token::Function(name) if name.eq_ignore_ascii_case("symbols") => {
-                input.parse_nested_block(|input| {
-                    let symbols_type = input
-                        .try_parse(SymbolsType::parse)
-                        .unwrap_or(SymbolsType::Symbolic);
-                    let symbols = Symbols::parse(context, input)?;
-                    // There must be at least two symbols for alphabetic or
-                    // numeric system.
-                    if (symbols_type == SymbolsType::Alphabetic
-                        || symbols_type == SymbolsType::Numeric)
-                        && symbols.0.len() < 2
-                    {
-                        return Err(ParseError::custom(StyleParseErrorKind::UnspecifiedError));
-                    }
-                    // Identifier is not allowed in symbols() function.
-                    if symbols.0.iter().any(|sym| !sym.is_allowed_in_symbols()) {
-                        return Err(ParseError::custom(StyleParseErrorKind::UnspecifiedError));
-                    }
-                    Ok(Self::Symbols {
-                        ty: symbols_type,
-                        symbols,
-                    })
-                })
-            },
-            _ => Err(ParseError::unexpected_token()),
-        }
-    }
-}
-
-impl SpecifiedValueInfo for CounterStyle {
-    fn collect_completion_keywords(f: KeywordsCollectFn) {
-        // XXX The best approach for implementing this is probably
-        // having a CounterStyleName type wrapping CustomIdent, and
-        // put the predefined list for that type in counter_style mod.
-        // But that's a non-trivial change itself, so we use a simpler
-        // approach here.
-        macro_rules! predefined {
-            ($($name:expr,)+) => {
-                f(&["symbols", "none", $($name,)+])
-            }
-        }
-        include!("predefined.rs");
-    }
-}
+pub use stylo_values_core::counter_style::{CounterStyle, Symbol, Symbols, SymbolsType};
 
 fn parse_counter_style_name(input: &mut Parser) -> Result<CustomIdent, ParseError> {
     let ident = input.expect_ident()?;
@@ -219,7 +57,7 @@ fn counter_style_name_from_ident<'i>(ident: &CowRcStr<'i>) -> Result<CustomIdent
             }
         }}
     }
-    include!("predefined.rs")
+    include!("../../values_core/counter_style/predefined.rs")
 }
 
 fn is_valid_name_definition(ident: &CustomIdent) -> bool {
@@ -504,41 +342,6 @@ impl ToCss for System {
     }
 }
 
-/// <https://drafts.csswg.org/css-counter-styles/#typedef-symbol>
-#[derive(
-    Clone, Debug, Eq, MallocSizeOf, PartialEq, ToComputedValue, ToResolvedValue, ToCss, ToShmem,
-)]
-#[repr(u8)]
-pub enum Symbol {
-    /// <string>
-    String(crate::OwnedStr),
-    /// <custom-ident>
-    Ident(CustomIdent),
-    // Not implemented:
-    // /// <image>
-    // Image(Image),
-}
-
-impl Parse for Symbol {
-    fn parse(_context: &ParserContext, input: &mut Parser) -> Result<Self, ParseError> {
-        match *input.next()? {
-            Token::QuotedString(ref s) => Ok(Symbol::String(s.as_ref().to_owned().into())),
-            Token::Ident(ref s) => Ok(Symbol::Ident(CustomIdent::from_ident(s, &[])?)),
-            _ => Err(ParseError::unexpected_token()),
-        }
-    }
-}
-
-impl Symbol {
-    /// Returns whether this symbol is allowed in symbols() function.
-    pub fn is_allowed_in_symbols(&self) -> bool {
-        match self {
-            // Identifier is not allowed.
-            &Symbol::Ident(_) => false,
-            _ => true,
-        }
-    }
-}
 
 /// <https://drafts.csswg.org/css-counter-styles/#counter-style-negative>
 #[derive(Clone, Debug, MallocSizeOf, ToCss, ToShmem, PartialEq)]
@@ -652,29 +455,6 @@ impl Parse for Fallback {
     }
 }
 
-/// <https://drafts.csswg.org/css-counter-styles/#descdef-counter-style-symbols>
-#[derive(
-    Clone, Debug, Eq, MallocSizeOf, PartialEq, ToComputedValue, ToResolvedValue, ToCss, ToShmem,
-)]
-#[repr(C)]
-pub struct Symbols(
-    #[css(iterable)]
-    #[ignore_malloc_size_of = "Arc"]
-    pub crate::ArcSlice<Symbol>,
-);
-
-impl Parse for Symbols {
-    fn parse(context: &ParserContext, input: &mut Parser) -> Result<Self, ParseError> {
-        let mut symbols = smallvec::SmallVec::<[_; 5]>::new();
-        while let Ok(s) = input.try_parse(|input| Symbol::parse(context, input)) {
-            symbols.push(s);
-        }
-        if symbols.is_empty() {
-            return Err(ParseError::custom(StyleParseErrorKind::UnspecifiedError));
-        }
-        Ok(Symbols(crate::ArcSlice::from_iter(symbols.drain(..))))
-    }
-}
 
 /// <https://drafts.csswg.org/css-counter-styles/#descdef-counter-style-additive-symbols>
 #[derive(Clone, Debug, MallocSizeOf, ToCss, ToShmem, PartialEq)]

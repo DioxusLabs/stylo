@@ -302,10 +302,10 @@ impl Parse for Inherits {
 /// The SpecifiedValue is wrapped in an Arc to avoid copying when using it.
 pub type InitialValue = Arc<SpecifiedValue>;
 
-impl Parse for InitialValue {
+impl Parse for SpecifiedValue {
     fn parse(context: &ParserContext, input: &mut Parser) -> Result<Self, ParseError> {
         input.skip_whitespace();
-        Ok(Arc::new(SpecifiedValue::parse(context, input)?))
+        SpecifiedValue::parse(context, input)
     }
 }
 

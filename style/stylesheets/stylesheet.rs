@@ -30,15 +30,7 @@ use style_traits::ParsingMode;
 
 use super::scope_rule::ImplicitScopeRoot;
 
-/// A set of namespaces applying to a given stylesheet.
-///
-/// The namespace id is used in gecko
-#[derive(Clone, Debug, Default, MallocSizeOf)]
-#[allow(missing_docs)]
-pub struct Namespaces {
-    pub default: Option<Namespace>,
-    pub prefixes: FxHashMap<Prefix, Namespace>,
-}
+pub use stylo_values_core::stylesheets::Namespaces;
 
 /// The contents of a given stylesheet. This effectively maps to a
 /// StyleSheetInner in Gecko.

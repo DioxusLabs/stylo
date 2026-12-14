@@ -51,7 +51,22 @@ extern crate stylo_atoms;
 extern crate static_assertions;
 
 #[macro_use]
-mod macros;
+extern crate stylo_values_core;
+#[cfg(feature = "servo")]
+macro_rules! local_name {
+    ($s:tt) => {
+        $crate::values::GenericAtomIdent(web_atoms::local_name!($s))
+    };
+}
+#[cfg(feature = "servo")]
+macro_rules! ns {
+    () => {
+        $crate::values::GenericAtomIdent(web_atoms::ns!())
+    };
+    ($s:tt) => {
+        $crate::values::GenericAtomIdent(web_atoms::ns!($s))
+    };
+}
 
 mod derives {
     pub(crate) use derive_more::{Add, AddAssign, Deref, DerefMut, From};
@@ -66,11 +81,10 @@ mod derives {
 
 pub mod applicable_declarations;
 pub mod author_styles;
-pub mod bezier;
+pub use stylo_values_core::bezier;
 pub mod bloom;
-pub mod color;
-#[path = "properties/computed_value_flags.rs"]
-pub mod computed_value_flags;
+pub use stylo_values_core::color;
+pub use stylo_values_core::computed_value_flags;
 pub mod context;
 pub mod counter_style;
 pub mod custom_properties;
@@ -82,20 +96,21 @@ pub mod dom_apis;
 pub mod driver;
 pub mod error_reporting;
 pub mod font_face;
-pub mod font_metrics;
+pub use stylo_values_core::font_metrics;
 #[cfg(feature = "gecko")]
 #[allow(unsafe_code)]
 pub mod gecko_bindings;
 pub mod global_style_data;
 pub mod invalidation;
 #[allow(missing_docs)] // TODO.
-pub mod logical_geometry;
+pub use stylo_values_core::logical_geometry;
 pub mod matching;
 pub mod media_queries;
 pub mod parallel;
-pub mod parser;
-pub mod piecewise_linear;
-pub mod prefs;
+pub use stylo_values_core::parser;
+pub use stylo_values_core::piecewise_linear;
+pub use stylo_values_core::pref;
+pub use stylo_values_core::prefs;
 pub mod properties_and_values;
 #[macro_use]
 pub mod queries;
@@ -105,10 +120,10 @@ pub mod rule_tree;
 pub mod scoped_tls;
 pub mod selector_map;
 pub mod selector_parser;
-pub mod shared_lock;
+pub use stylo_values_core::shared_lock;
 pub mod sharing;
 mod simple_buckets_map;
-pub mod str;
+pub use stylo_values_core::str;
 pub mod style_adjuster;
 pub mod style_resolver;
 pub mod stylesheet_set;
@@ -118,9 +133,9 @@ pub mod substitution;
 pub mod thread_state;
 pub mod traversal;
 pub mod traversal_flags;
-pub mod typed_om;
-pub mod url;
-pub mod use_counters;
+pub use stylo_values_core::typed_om;
+pub use stylo_values_core::url;
+pub use stylo_values_core::use_counters;
 
 #[macro_use]
 #[allow(non_camel_case_types)]
@@ -150,17 +165,7 @@ pub type LocalName = crate::values::AtomIdent;
 pub use crate::gecko_string_cache::Namespace;
 
 #[cfg(feature = "servo")]
-pub use stylo_atoms::Atom;
-
-#[cfg(feature = "servo")]
-#[allow(missing_docs)]
-pub type LocalName = crate::values::GenericAtomIdent<web_atoms::LocalNameStaticSet>;
-#[cfg(feature = "servo")]
-#[allow(missing_docs)]
-pub type Namespace = crate::values::GenericAtomIdent<web_atoms::NamespaceStaticSet>;
-#[cfg(feature = "servo")]
-#[allow(missing_docs)]
-pub type Prefix = crate::values::GenericAtomIdent<web_atoms::PrefixStaticSet>;
+pub use stylo_values_core::{Atom, LocalName, Namespace, Prefix};
 
 pub use style_traits::arc_slice::ArcSlice;
 pub use style_traits::owned_array::OwnedArray;
@@ -203,110 +208,7 @@ use crate::gecko_string_cache::WeakAtom;
 #[cfg(feature = "servo")]
 use stylo_atoms::Atom as WeakAtom;
 
-/// Extension methods for selectors::attr::CaseSensitivity
-pub trait CaseSensitivityExt {
-    /// Return whether two atoms compare equal according to this case sensitivity.
-    fn eq_atom(self, a: &WeakAtom, b: &WeakAtom) -> bool;
-}
-
-impl CaseSensitivityExt for selectors::attr::CaseSensitivity {
-    #[inline]
-    fn eq_atom(self, a: &WeakAtom, b: &WeakAtom) -> bool {
-        match self {
-            selectors::attr::CaseSensitivity::CaseSensitive => a == b,
-            selectors::attr::CaseSensitivity::AsciiCaseInsensitive => a.eq_ignore_ascii_case(b),
-        }
-    }
-}
-
-/// A trait pretty much similar to num_traits::Zero, but without the need of
-/// implementing `Add`.
-pub trait Zero {
-    /// Returns the zero value.
-    fn zero() -> Self;
-
-    /// Returns whether this value is zero.
-    fn is_zero(&self) -> bool;
-}
-
-impl<T> Zero for T
-where
-    T: num_traits::Zero,
-{
-    fn zero() -> Self {
-        <Self as num_traits::Zero>::zero()
-    }
-
-    fn is_zero(&self) -> bool {
-        <Self as num_traits::Zero>::is_zero(self)
-    }
-}
-
-/// A trait implementing a function to tell if the number is zero without a percent
-pub trait ZeroNoPercent {
-    /// So, `0px` should return `true`, but `0%` or `1px` should return `false`
-    fn is_zero_no_percent(&self) -> bool;
-}
-
-/// A trait pretty much similar to num_traits::One, but without the need of
-/// implementing `Mul`.
-pub trait One {
-    /// Reutrns the one value.
-    fn one() -> Self;
-
-    /// Returns whether this value is one.
-    fn is_one(&self) -> bool;
-}
-
-impl<T> One for T
-where
-    T: num_traits::One + PartialEq,
-{
-    fn one() -> Self {
-        <Self as num_traits::One>::one()
-    }
-
-    fn is_one(&self) -> bool {
-        *self == One::one()
-    }
-}
-
-/// An allocation error.
-///
-/// TODO(emilio): Would be nice to have more information here, or for SmallVec
-/// to return the standard error type (and then we can just return that).
-///
-/// But given we use these mostly to bail out and ignore them, it's not a big
-/// deal.
-#[derive(Debug)]
-pub struct AllocErr;
-
-impl From<smallvec::CollectionAllocErr> for AllocErr {
-    #[inline]
-    fn from(_: smallvec::CollectionAllocErr) -> Self {
-        Self
-    }
-}
-
-impl From<std::collections::TryReserveError> for AllocErr {
-    #[inline]
-    fn from(_: std::collections::TryReserveError) -> Self {
-        Self
-    }
-}
-
-impl From<hashbrown::TryReserveError> for AllocErr {
-    #[inline]
-    fn from(_: hashbrown::TryReserveError) -> Self {
-        Self
-    }
-}
-
-/// A hash map using the Fx hasher.
-pub type FxHashMap<K, V> = hashbrown::HashMap<K, V, rustc_hash::FxBuildHasher>;
-
-/// A hash set using the Fx hasher.
-pub type FxHashSet<T> = hashbrown::HashSet<T, rustc_hash::FxBuildHasher>;
+pub use stylo_values_core::{AllocErr, CaseSensitivityExt, FxHashMap, FxHashSet, One, Zero, ZeroNoPercent};
 
 /// Shrink the capacity of the collection if needed.
 pub(crate) trait ShrinkIfNeeded {

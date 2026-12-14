@@ -24,26 +24,24 @@ use servo_arc::Arc;
 use std::borrow::Cow;
 use style_traits::{ParseError, StyleParseErrorKind};
 
-impl LocalName {
+fn with_local_name<R>(name: &Name, callback: impl FnOnce(&LocalName) -> R) -> R {
     #[cfg(feature = "gecko")]
-    fn with_name<R>(name: &Name, callback: impl FnOnce(&Self) -> R) -> R {
-        callback(Self::cast(name))
+    {
+        callback(LocalName::cast(name))
     }
-
     #[cfg(feature = "servo")]
-    fn with_name<'a, R>(name: &'a Name, callback: impl FnOnce(&Self) -> R) -> R {
+    {
         callback(&name.as_str().into())
     }
 }
 
-impl From<Name> for LocalName {
+fn name_to_local_name(name: Name) -> LocalName {
     #[cfg(feature = "gecko")]
-    fn from(name: Name) -> Self {
-        Self::new(name)
+    {
+        LocalName::new(name)
     }
-
     #[cfg(feature = "servo")]
-    fn from(name: Name) -> Self {
+    {
         name.as_str().into()
     }
 }
@@ -108,7 +106,7 @@ impl AttrName {
         let ParsedNamespace::Known(ref namespace) = self.namespace else {
             return Err(());
         };
-        let attr = LocalName::with_name(&self.name, |local_name| {
+        let attr = with_local_name(&self.name, |local_name| {
             context
                 .attribute_tracker
                 .query(local_name, namespace)
@@ -220,7 +218,7 @@ impl AttrFunction {
                 let ParsedNamespace::Known(ref namespace) = arg.name.namespace else {
                     return None;
                 };
-                let attr = LocalName::with_name(&arg.name.name, |local_name| {
+                let attr = with_local_name(&arg.name.name, |local_name| {
                     context.attribute_tracker.query(local_name, namespace)
                 })?;
                 Some((arg, attr))

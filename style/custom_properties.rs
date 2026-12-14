@@ -79,7 +79,17 @@ pub struct VariableValue {
     pub explicitly_attr_tainted: bool,
 }
 
-trivial_to_computed_value!(VariableValue);
+impl crate::values::computed::ToComputedValue for VariableValue {
+    type ComputedValue = Self;
+    #[inline]
+    fn to_computed_value(&self, _context: &crate::values::computed::ValueContext) -> Self {
+        self.clone()
+    }
+    #[inline]
+    fn from_computed_value(computed: &Self) -> Self {
+        computed.clone()
+    }
+}
 
 /// Given a potentially registered variable value turn it into a computed custom property value.
 pub(crate) fn compute_variable_value(

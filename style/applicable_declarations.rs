@@ -81,16 +81,7 @@ impl Ord for CascadePriority {
     }
 }
 
-/// The kind of revert that we're applying.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub enum RevertKind {
-    /// revert
-    Origin,
-    /// revert-layer
-    Layer,
-    /// revert-rule
-    Rule,
-}
+pub use stylo_values_core::properties::RevertKind;
 
 impl CascadePriority {
     /// The transitions cascade priority. There's only one transition, and it's unassociated with any layer or so.

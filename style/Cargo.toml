@@ -34,6 +34,11 @@ gecko = [
     "to_shmem/gecko",
 ]
 servo = [
+    "stylo_values_core/servo",
+    "stylo_values_box/servo",
+    "stylo_values_position/servo",
+    "stylo_values_graphics/servo",
+    "stylo_values_text_ui/servo",
     "cssparser/serde",
     "encoding_rs",
     "malloc_size_of/servo",
@@ -53,6 +58,11 @@ gecko_refcount_logging = []
 nsstring = []
 
 [dependencies]
+stylo_values_core = { workspace = true }
+stylo_values_box = { workspace = true }
+stylo_values_position = { workspace = true }
+stylo_values_graphics = { workspace = true }
+stylo_values_text_ui = { workspace = true }
 app_units = "0.7.8"
 arrayvec = "0.7"
 atomic_refcell = "0.1"

@@ -4,6 +4,7 @@ version.workspace = true
 authors = ["The Servo Project Developers"]
 license = "MPL-2.0"
 edition = "2024"
+build = "build.rs"
 
 [lib]
 name = "stylo_values_position"

@@ -118,7 +118,7 @@ pub type BorderRadius = GenericBorderRadius<NonNegativeLengthPercentage>;
 pub type BorderCornerRadius = GenericBorderCornerRadius<NonNegativeLengthPercentage>;
 
 /// A specified value for the `border-spacing` longhand properties.
-pub type BorderSpacing = GenericBorderSpacing<NonNegativeLength>;
+pub use stylo_values_core::values::specified::BorderSpacing;
 
 impl BorderImageSlice {
     /// Returns the `100%` value.
@@ -332,15 +332,6 @@ impl Parse for BorderCornerRadius {
     fn parse(context: &ParserContext, input: &mut Parser) -> Result<Self, ParseError> {
         Size2D::parse_with(context, input, NonNegativeLengthPercentage::parse)
             .map(GenericBorderCornerRadius)
-    }
-}
-
-impl Parse for BorderSpacing {
-    fn parse(context: &ParserContext, input: &mut Parser) -> Result<Self, ParseError> {
-        Size2D::parse_with(context, input, |context, input| {
-            NonNegativeLength::parse_quirky(context, input, AllowQuirks::Yes)
-        })
-        .map(GenericBorderSpacing)
     }
 }
 

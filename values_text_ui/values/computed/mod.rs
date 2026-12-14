@@ -1,4 +1,5 @@
 pub use stylo_values_core::values::computed::*;
+pub use super::specified::{TextDecorationLine, TextTransform};
 pub mod animation;
 pub mod easing;
 pub mod list;

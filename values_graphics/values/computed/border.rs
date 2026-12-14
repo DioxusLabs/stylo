@@ -111,7 +111,7 @@ pub type BorderRadius = GenericBorderRadius<NonNegativeLengthPercentage>;
 pub type BorderCornerRadius = GenericBorderCornerRadius<NonNegativeLengthPercentage>;
 
 /// A computed value for the `border-spacing` longhand property.
-pub type BorderSpacing = GenericBorderSpacing<NonNegativeLength>;
+pub use stylo_values_core::values::computed::BorderSpacing;
 
 impl BorderImageSideWidth {
     /// Returns `1`.
@@ -129,25 +129,5 @@ impl BorderImageSlice {
             offsets: Rect::all(NonNegativeNumberOrPercentage::hundred_percent()),
             fill: false,
         }
-    }
-}
-
-impl BorderSpacing {
-    /// Returns `0 0`.
-    pub fn zero() -> Self {
-        GenericBorderSpacing(Size2D::new(
-            NonNegativeLength::zero(),
-            NonNegativeLength::zero(),
-        ))
-    }
-
-    /// Returns the horizontal spacing.
-    pub fn horizontal(&self) -> Au {
-        Au::from(*self.0.width())
-    }
-
-    /// Returns the vertical spacing.
-    pub fn vertical(&self) -> Au {
-        Au::from(*self.0.height())
     }
 }

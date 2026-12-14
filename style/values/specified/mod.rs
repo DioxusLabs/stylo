@@ -51,11 +51,11 @@ pub use stylo_values_graphics::values::specified::background::{
 pub use stylo_values_graphics::values::specified::basic_shape::FillRule;
 pub use stylo_values_graphics::values::specified::border::{
     BorderCornerRadius, BorderImageRepeat, BorderImageSideWidth, BorderImageSlice,
-    BorderImageWidth, BorderRadius, BorderSideOffset, BorderSideWidth, BorderSpacing, BorderStyle,
+    BorderImageWidth, BorderRadius, BorderSideOffset, BorderSideWidth, BorderStyle,
     BoxDecorationBreak, FloatEdge, LineWidth,
 };
 pub use stylo_values_graphics::values::specified::corner_shape::{CornerShape, CornerShapeRect, SuperellipseArg};
-pub use stylo_values_graphics::values::specified::effects::{Blend, BoxShadow, Filter, SimpleShadow};
+pub use stylo_values_graphics::values::specified::effects::{Blend, BoxShadow, Filter};
 pub use stylo_values_graphics::values::specified::motion::{OffsetPath, OffsetPosition, OffsetRotate};
 pub use stylo_values_graphics::values::specified::outline::OutlineStyle;
 pub use stylo_values_graphics::values::specified::svg::{

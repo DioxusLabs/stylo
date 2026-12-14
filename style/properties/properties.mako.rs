@@ -63,7 +63,10 @@ impl<T> MaybeBoxed<Box<T>> for T {
 pub mod longhands {
 <%
     for longhand in data.longhands:
-        helpers.longhand(longhand)
+        if engine == "servo":
+            helpers.longhand_glue(longhand, "stylo_values_" + longhand_domain(longhand))
+        else:
+            helpers.longhand(longhand)
 %>
 }
 
@@ -543,12 +546,20 @@ pub use super::gecko::style_structs;
 /// The module where all the style structs are defined.
 #[cfg(feature = "servo")]
 pub mod style_structs {
+    #[allow(unused_imports)]
     use rustc_hash::FxHasher;
     use super::longhands;
+    #[allow(unused_imports)]
     use std::hash::{Hash, Hasher};
+    #[allow(unused_imports)]
     use crate::logical_geometry::PhysicalSide;
+    #[allow(unused_imports)]
     use crate::values::specified::color::ColorSchemeFlags;
     use crate::derives::*;
+
+    % for dom, structs in domain_structs.items():
+    pub use stylo_values_${dom}::style_structs::{${", ".join(structs)}};
+    % endfor
 
     <%def name="impl_physical_sides(ident, props)">
         /// Gets the value of the longhand of `${ident}` on the `s` side`.
@@ -571,7 +582,7 @@ pub mod style_structs {
         }
     </%def>
 
-    % for style_struct in data.active_style_structs():
+    % for style_struct in [s for s in data.active_style_structs() if s.name not in struct_to_domain]:
         % if style_struct.name == "Font":
         #[derive(Clone, Debug, Deserialize, MallocSizeOf, Serialize)]
         % else:
@@ -750,7 +761,14 @@ pub mod style_structs {
     % endfor
 }
 
-% for style_struct in data.active_style_structs():
+% if engine == "servo":
+% for dom in domain_structs:
+#[allow(unused_imports)]
+pub use stylo_values_${dom}::style_struct_iters::*;
+% endfor
+% endif
+
+% for style_struct in ([s for s in data.active_style_structs() if s.name not in struct_to_domain] if engine == "servo" else data.active_style_structs()):
     impl style_structs::${style_struct.name} {
         % for longhand in style_struct.longhands:
             % if longhand.vector and longhand.vector.need_index:

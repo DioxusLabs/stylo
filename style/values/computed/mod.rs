@@ -48,11 +48,11 @@ pub use stylo_values_graphics::values::computed::background::{
 pub use stylo_values_graphics::values::computed::basic_shape::FillRule;
 pub use stylo_values_graphics::values::computed::border::{
     BorderCornerRadius, BorderImageRepeat, BorderImageSideWidth, BorderImageSlice,
-    BorderImageWidth, BorderRadius, BorderSideOffset, BorderSideWidth, BorderSpacing,
+    BorderImageWidth, BorderRadius, BorderSideOffset, BorderSideWidth,
     BoxDecorationBreak, FloatEdge, LineWidth,
 };
 pub use stylo_values_graphics::values::computed::corner_shape::{CornerShape, CornerShapeRect};
-pub use stylo_values_graphics::values::computed::effects::{Blend, BoxShadow, Filter, SimpleShadow};
+pub use stylo_values_graphics::values::computed::effects::{Blend, BoxShadow, Filter};
 pub use stylo_values_graphics::values::computed::motion::{OffsetPath, OffsetPosition, OffsetRotate};
 pub use stylo_values_graphics::values::computed::outline::OutlineStyle;
 pub use stylo_values_graphics::values::computed::svg::{

@@ -103,7 +103,7 @@ fn parse_zero_to_one_factor(
 }
 
 /// A specified value for the `drop-shadow()` filter.
-pub type SimpleShadow = GenericSimpleShadow<Option<Color>, Length, Option<NonNegativeLength>>;
+pub use stylo_values_core::values::specified::SimpleShadow;
 
 impl Parse for BoxShadow {
     fn parse(context: &ParserContext, input: &mut Parser) -> Result<Self, ParseError> {
@@ -351,59 +351,6 @@ impl Parse for Filter {
                 _ => Err(ParseError::custom(StyleParseErrorKind::UnspecifiedError)),
             }
         })
-    }
-}
-
-impl Parse for SimpleShadow {
-    #[inline]
-    fn parse(context: &ParserContext, input: &mut Parser) -> Result<Self, ParseError> {
-        let color = input.try_parse(|i| Color::parse(context, i)).ok();
-        let horizontal = Length::parse(context, input)?;
-        let vertical = Length::parse(context, input)?;
-        let blur = input
-            .try_parse(|i| Length::parse_non_negative(context, i))
-            .ok();
-        let blur = blur.map(NonNegative::<Length>);
-        let color = color.or_else(|| input.try_parse(|i| Color::parse(context, i)).ok());
-
-        Ok(SimpleShadow {
-            color,
-            horizontal,
-            vertical,
-            blur,
-        })
-    }
-}
-
-impl ToComputedValue for SimpleShadow {
-    type ComputedValue = ComputedSimpleShadow;
-
-    #[inline]
-    fn to_computed_value(&self, context: &ValueContext) -> Self::ComputedValue {
-        ComputedSimpleShadow {
-            color: self
-                .color
-                .as_ref()
-                .unwrap_or(&Color::currentcolor())
-                .to_computed_value(context),
-            horizontal: self.horizontal.to_computed_value(context),
-            vertical: self.vertical.to_computed_value(context),
-            blur: self
-                .blur
-                .as_ref()
-                .unwrap_or(&NonNegativeLength::zero())
-                .to_computed_value(context),
-        }
-    }
-
-    #[inline]
-    fn from_computed_value(computed: &Self::ComputedValue) -> Self {
-        SimpleShadow {
-            color: Some(ToComputedValue::from_computed_value(&computed.color)),
-            horizontal: ToComputedValue::from_computed_value(&computed.horizontal),
-            vertical: ToComputedValue::from_computed_value(&computed.vertical),
-            blur: Some(ToComputedValue::from_computed_value(&computed.blur)),
-        }
     }
 }
 

@@ -635,3 +635,33 @@ impl ClipRect {
         Rect::new(clip_origin, clip_size).translate(border_box.origin.to_vector())
     }
 }
+
+/// A computed value for the `border-spacing` longhand property.
+pub type BorderSpacing = crate::values::generics::core_types::GenericBorderSpacing<NonNegativeLength>;
+
+impl BorderSpacing {
+    /// Returns `0 0`.
+    pub fn zero() -> Self {
+        use crate::Zero;
+        crate::values::generics::core_types::GenericBorderSpacing(
+            crate::values::generics::size::Size2D::new(
+                NonNegativeLength::zero(),
+                NonNegativeLength::zero(),
+            ),
+        )
+    }
+
+    /// Returns the horizontal spacing.
+    pub fn horizontal(&self) -> Au {
+        Au::from(*self.0.width())
+    }
+
+    /// Returns the vertical spacing.
+    pub fn vertical(&self) -> Au {
+        Au::from(*self.0.height())
+    }
+}
+
+/// A computed value for the `drop-shadow()` filter and `text-shadow`.
+pub type SimpleShadow =
+    crate::values::generics::core_types::GenericSimpleShadow<Color, Length, NonNegativeLength>;

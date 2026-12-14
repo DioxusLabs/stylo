@@ -122,39 +122,9 @@ impl<L: Zero> Zero for BorderCornerRadius<L> {
     }
 }
 
-/// A generic value for the `border-spacing` property.
-#[derive(
-    Animate,
-    Clone,
-    ComputeSquaredDistance,
-    Copy,
-    Debug,
-    MallocSizeOf,
-    PartialEq,
-    SpecifiedValueInfo,
-    ToAnimatedValue,
-    ToAnimatedZero,
-    ToComputedValue,
-    ToCss,
-    ToResolvedValue,
-    ToShmem,
-    ToTyped,
-)]
-#[repr(transparent)]
-#[typed(todo_derive_fields)]
-pub struct GenericBorderSpacing<L>(
-    #[css(field_bound)]
-    #[shmem(field_bound)]
-    pub Size2D<L>,
-);
-
-pub use self::GenericBorderSpacing as BorderSpacing;
-impl<L> BorderSpacing<L> {
-    /// Trivially create a `BorderCornerRadius`.
-    pub fn new(w: L, h: L) -> Self {
-        BorderSpacing(Size2D::new(w, h))
-    }
-}
+pub use stylo_values_core::values::generics::core_types::{
+    BorderSpacing, GenericBorderSpacing,
+};
 
 /// A generic value for `border-radius` and `inset()`.
 ///

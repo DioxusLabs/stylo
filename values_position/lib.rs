@@ -29,3 +29,5 @@ pub use stylo_values_core::{
 
 #[allow(non_camel_case_types)]
 pub mod values;
+
+include!(concat!(env!("OUT_DIR"), "/domain_props.rs"));

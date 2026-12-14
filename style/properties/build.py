@@ -23,16 +23,43 @@ RE_PYTHON_ADDR = re.compile(r"<.+? object at 0x[0-9a-fA-F]+>")
 
 OUT_DIR = os.environ.get("OUT_DIR", "")
 
+DOMAIN_STRUCTS = {
+    "box": ["InheritedBox", "Margin"],
+    "position": ["Position", "Column", "Counters", "Table", "InheritedTable", "Font", "Padding"],
+    "graphics": ["Background", "Border", "Effects", "Outline", "SVG", "InheritedSVG"],
+    "text_ui": ["Text", "InheritedText", "UI", "InheritedUI", "List"],
+}
+
+STRUCT_TO_DOMAIN = {
+    s: dom for dom, structs in DOMAIN_STRUCTS.items() for s in structs
+}
+
+LONGHAND_STRUCT_DOMAIN = dict(STRUCT_TO_DOMAIN)
+LONGHAND_STRUCT_DOMAIN["Box"] = "box"
+
+LONGHAND_DOMAIN_OVERRIDES = {
+    "offset-path": "graphics",
+}
+
+
+def longhand_domain(longhand):
+    if longhand.name in LONGHAND_DOMAIN_OVERRIDES:
+        return LONGHAND_DOMAIN_OVERRIDES[longhand.name]
+    return LONGHAND_STRUCT_DOMAIN[longhand.style_struct.name]
+
 
 def main():
-    usage = "Usage: %s [ servo | gecko ] [--mode=full|ids]" % sys.argv[0]
+    usage = "Usage: %s [ servo | gecko ] [--mode=full|ids|domain] [--domain=box|position|graphics|text_ui]" % sys.argv[0]
     if len(sys.argv) < 2:
         abort(usage)
     engine = sys.argv[1]
     mode = "full"
+    domain = None
     for arg in sys.argv[2:]:
         if arg.startswith("--mode="):
             mode = arg.split("=", 1)[1]
+        elif arg.startswith("--domain="):
+            domain = arg.split("=", 1)[1]
 
     if engine not in ["servo", "gecko"]:
         abort(usage)
@@ -50,11 +77,36 @@ def main():
         write(OUT_DIR, "prop_ids.rs", ids_file)
         return
 
+    if mode == "domain":
+        if domain not in DOMAIN_STRUCTS:
+            abort(f"Unknown domain: {domain}")
+        dom_template = os.path.join(BASE, "domain_props.mako.rs")
+        dom_longhands = [lh for lh in properties.longhands if longhand_domain(lh) == domain]
+        dom_structs = [
+            ss for ss in properties.active_style_structs()
+            if ss.name in DOMAIN_STRUCTS[domain]
+        ]
+        dom_file = render(
+            dom_template,
+            engine=engine,
+            data=properties,
+            domain=domain,
+            domain_longhands=dom_longhands,
+            domain_style_structs=dom_structs,
+            __file__=dom_template,
+            OUT_DIR=OUT_DIR,
+        )
+        write(OUT_DIR, "domain_props.rs", dom_file)
+        return
+
     properties_template = os.path.join(BASE, "properties.mako.rs")
     properties_file = render(
         properties_template,
         engine=engine,
         data=properties,
+        domain_structs=DOMAIN_STRUCTS,
+        struct_to_domain=STRUCT_TO_DOMAIN,
+        longhand_domain=longhand_domain,
         __file__=properties_template,
         OUT_DIR=OUT_DIR,
     )

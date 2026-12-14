@@ -96,36 +96,6 @@ pub enum GenericFilter<Angle, Factor, Length, Shadow, U> {
 
 pub use self::GenericFilter as Filter;
 
-/// A generic value for the `drop-shadow()` filter and the `text-shadow` property.
-///
-/// Contrary to the canonical order from the spec, the color is serialised
-/// first, like in Gecko and Webkit.
-#[derive(
-    Animate,
-    Clone,
-    ComputeSquaredDistance,
-    Debug,
-    MallocSizeOf,
-    PartialEq,
-    SpecifiedValueInfo,
-    ToAnimatedValue,
-    ToAnimatedZero,
-    ToCss,
-    ToResolvedValue,
-    ToShmem,
-    ToTyped,
-)]
-#[repr(C)]
-#[typed(todo_derive_fields)]
-pub struct GenericSimpleShadow<Color, SizeLength, ShapeLength> {
-    /// Color.
-    pub color: Color,
-    /// Horizontal radius.
-    pub horizontal: SizeLength,
-    /// Vertical radius.
-    pub vertical: SizeLength,
-    /// Blur radius.
-    pub blur: ShapeLength,
-}
-
-pub use self::GenericSimpleShadow as SimpleShadow;
+pub use stylo_values_core::values::generics::core_types::{
+    GenericSimpleShadow, SimpleShadow,
+};

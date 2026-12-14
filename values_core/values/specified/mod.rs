@@ -432,3 +432,73 @@ pub fn parse_namespace(
         Ok((Prefix::default(), ParsedNamespace::default()))
     }
 }
+
+/// A specified value for the `border-spacing` longhand property.
+pub type BorderSpacing = crate::values::generics::core_types::GenericBorderSpacing<NonNegativeLength>;
+
+impl Parse for BorderSpacing {
+    fn parse(context: &ParserContext, input: &mut Parser) -> Result<Self, ParseError> {
+        crate::values::generics::size::Size2D::parse_with(context, input, |context, input| {
+            NonNegativeLength::parse_quirky(context, input, AllowQuirks::Yes)
+        })
+        .map(crate::values::generics::core_types::GenericBorderSpacing)
+    }
+}
+
+/// A specified value for the `drop-shadow()` filter and `text-shadow`.
+pub type SimpleShadow =
+    crate::values::generics::core_types::GenericSimpleShadow<Option<Color>, Length, Option<NonNegativeLength>>;
+
+impl Parse for SimpleShadow {
+    #[inline]
+    fn parse(context: &ParserContext, input: &mut Parser) -> Result<Self, ParseError> {
+        let color = input.try_parse(|i| Color::parse(context, i)).ok();
+        let horizontal = Length::parse(context, input)?;
+        let vertical = Length::parse(context, input)?;
+        let blur = input
+            .try_parse(|i| Length::parse_non_negative(context, i))
+            .ok();
+        let blur = blur.map(NonNegative::<Length>);
+        let color = color.or_else(|| input.try_parse(|i| Color::parse(context, i)).ok());
+
+        Ok(SimpleShadow {
+            color,
+            horizontal,
+            vertical,
+            blur,
+        })
+    }
+}
+
+impl ToComputedValue for SimpleShadow {
+    type ComputedValue = computed::SimpleShadow;
+
+    #[inline]
+    fn to_computed_value(&self, context: &computed::ValueContext) -> Self::ComputedValue {
+        use crate::Zero;
+        computed::SimpleShadow {
+            color: self
+                .color
+                .as_ref()
+                .unwrap_or(&Color::currentcolor())
+                .to_computed_value(context),
+            horizontal: self.horizontal.to_computed_value(context),
+            vertical: self.vertical.to_computed_value(context),
+            blur: self
+                .blur
+                .as_ref()
+                .unwrap_or(&NonNegativeLength::zero())
+                .to_computed_value(context),
+        }
+    }
+
+    #[inline]
+    fn from_computed_value(computed: &Self::ComputedValue) -> Self {
+        SimpleShadow {
+            color: Some(ToComputedValue::from_computed_value(&computed.color)),
+            horizontal: ToComputedValue::from_computed_value(&computed.horizontal),
+            vertical: ToComputedValue::from_computed_value(&computed.vertical),
+            blur: Some(ToComputedValue::from_computed_value(&computed.blur)),
+        }
+    }
+}

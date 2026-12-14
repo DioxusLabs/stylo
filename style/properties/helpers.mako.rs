@@ -4,6 +4,45 @@
 
 <%! from data import to_camel_case, SYSTEM_FONT_LONGHANDS %>
 
+<%def name="longhand_types_mod(property)">
+/// ${property.spec}
+pub mod ${property.ident} {
+    #[allow(unused_imports)]
+    use crate::derives::*;
+    #[allow(unused_imports)]
+    use crate::values::{computed, generics, specified};
+    #[allow(unused_imports)]
+    use crate::values::computed::ToComputedValue;
+    #[allow(unused_imports)]
+    use servo_arc::Arc;
+    #[allow(unused_imports)]
+    use cssparser::Parser;
+    #[allow(unused_imports)]
+    use crate::parser::{Parse, ParserContext};
+    #[allow(unused_imports)]
+    use style_traits::ParseError;
+
+    ${longhand_types_body(property)}
+}
+</%def>
+
+<%def name="longhand_glue(property, domain_crate)">
+/// ${property.spec}
+pub mod ${property.ident} {
+    pub use ${domain_crate}::longhands::${property.ident}::*;
+    #[allow(unused_imports)]
+    use crate::values::computed::{self, ToComputedValue};
+    use cssparser::Parser;
+    #[allow(unused_imports)]
+    use crate::parser::ParserContext;
+    use style_traits::ParseError;
+    #[allow(unused_imports)]
+    use crate::properties::{longhands, LonghandId, CSSWideKeyword, PropertyDeclaration};
+
+    ${longhand_engine_fns(property)}
+}
+</%def>
+
 <%def name="longhand(property)">
 /// ${property.spec}
 pub mod ${property.ident} {
@@ -21,6 +60,13 @@ pub mod ${property.ident} {
     use style_traits::ParseError;
     #[allow(unused_imports)]
     use crate::properties::{longhands, LonghandId, CSSWideKeyword, PropertyDeclaration};
+
+    ${longhand_engine_fns(property)}
+    ${longhand_types_body(property)}
+}
+</%def>
+
+<%def name="longhand_engine_fns(property)">
 
     /// # Safety
     ///
@@ -150,7 +196,9 @@ pub mod ${property.ident} {
         % endif
             .map(PropertyDeclaration::${property.camel_case})
     }
+</%def>
 
+<%def name="longhand_types_body(property)">
     % if property.vector:
     pub mod single_value {
         use super::*;
@@ -344,7 +392,7 @@ pub mod ${property.ident} {
         // FIXME(emilio): For some reason rust thinks that this alias is
         // unused, even though it's clearly used below?
         #[allow(unused)]
-        type AnimatedList = <OwnedList<single_value::T> as ToAnimatedValue>::AnimatedValue;
+        type AnimatedList = OwnedList<<single_value::T as ToAnimatedValue>::AnimatedValue>;
         % if is_shared_list:
         impl ToAnimatedValue for ComputedList {
             type AnimatedValue = AnimatedList;
@@ -476,7 +524,6 @@ pub mod ${property.ident} {
         }
     }
     % endif
-}
 </%def>
 
 <%def name="shorthand(shorthand)">

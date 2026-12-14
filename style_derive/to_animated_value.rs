@@ -17,7 +17,7 @@ pub fn derive(input: DeriveInput) -> TokenStream {
              }
 
              #[inline]
-             fn to_animated_value(self, context: &crate::values::animated::Context) -> Self::AnimatedValue {
+             fn to_animated_value(self, context: &crate::values::animated::ValueContext) -> Self::AnimatedValue {
                  #to_body
              }
         }

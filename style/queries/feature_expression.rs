@@ -581,7 +581,7 @@ impl QueryFeatureExpression {
             Evaluator::Length(eval) => {
                 let v = eval(context);
                 self.kind
-                    .evaluate(v, |v| expect!(Length, v).to_computed_value(context))
+                    .evaluate(v, |v| expect!(Length, v).to_computed_value(&context.as_value_context()))
             },
             Evaluator::OptionalLength(eval) => {
                 let v = match eval(context) {
@@ -589,17 +589,17 @@ impl QueryFeatureExpression {
                     None => return KleeneValue::Unknown,
                 };
                 self.kind
-                    .evaluate(v, |v| expect!(Length, v).to_computed_value(context))
+                    .evaluate(v, |v| expect!(Length, v).to_computed_value(&context.as_value_context()))
             },
             Evaluator::Integer(eval) => {
                 let v = eval(context);
                 self.kind
-                    .evaluate(v, |v| expect!(Integer, v).to_computed_value(context))
+                    .evaluate(v, |v| expect!(Integer, v).to_computed_value(&context.as_value_context()))
             },
             Evaluator::Float(eval) => {
                 let v = eval(context);
                 self.kind
-                    .evaluate(v, |v| expect!(Float, v).to_computed_value(context))
+                    .evaluate(v, |v| expect!(Float, v).to_computed_value(&context.as_value_context()))
             },
             Evaluator::NumberRatio(eval) => {
                 let ratio = eval(context);
@@ -609,7 +609,7 @@ impl QueryFeatureExpression {
                 // https://github.com/w3c/csswg-drafts/issues/4954 got resolved.
                 self.kind.evaluate(ratio, |v| {
                     expect!(NumberRatio, v)
-                        .to_computed_value(context)
+                        .to_computed_value(&context.as_value_context())
                         .used_value()
                 })
             },
@@ -621,14 +621,14 @@ impl QueryFeatureExpression {
                 // See above for subtleties here.
                 self.kind.evaluate(ratio, |v| {
                     expect!(NumberRatio, v)
-                        .to_computed_value(context)
+                        .to_computed_value(&context.as_value_context())
                         .used_value()
                 })
             },
             Evaluator::Resolution(eval) => {
                 let v = eval(context).dppx();
                 self.kind.evaluate(v, |v| {
-                    expect!(Resolution, v).to_computed_value(context).dppx()
+                    expect!(Resolution, v).to_computed_value(&context.as_value_context()).dppx()
                 })
             },
             Evaluator::Enumerated { evaluator, .. } => {
@@ -642,7 +642,7 @@ impl QueryFeatureExpression {
                 let computed = self
                     .kind
                     .non_ranged_value()
-                    .map(|v| expect!(BoolInteger, v).to_computed_value(context));
+                    .map(|v| expect!(BoolInteger, v).to_computed_value(&context.as_value_context()));
                 let boolean = eval(context);
                 computed.map_or(boolean, |v| v == boolean as i32)
             },
@@ -1057,17 +1057,17 @@ impl QueryStyleRange {
                 )
             },
             QueryExpressionValue::Length(v) => {
-                Some(Component::Length(v.to_computed_value(context)))
+                Some(Component::Length(v.to_computed_value(&context.as_value_context())))
             },
-            QueryExpressionValue::Float(v) => Some(Component::Number(v.to_computed_value(context))),
+            QueryExpressionValue::Float(v) => Some(Component::Number(v.to_computed_value(&context.as_value_context()))),
             QueryExpressionValue::Resolution(v) => {
-                Some(Component::Resolution(v.to_computed_value(context)))
+                Some(Component::Resolution(v.to_computed_value(&context.as_value_context())))
             },
             QueryExpressionValue::Percentage(v) => {
-                Some(Component::Percentage(v.to_computed_value(context)))
+                Some(Component::Percentage(v.to_computed_value(&context.as_value_context())))
             },
-            QueryExpressionValue::Angle(v) => Some(Component::Angle(v.to_computed_value(context))),
-            QueryExpressionValue::Time(v) => Some(Component::Time(v.to_computed_value(context))),
+            QueryExpressionValue::Angle(v) => Some(Component::Angle(v.to_computed_value(&context.as_value_context()))),
+            QueryExpressionValue::Time(v) => Some(Component::Time(v.to_computed_value(&context.as_value_context()))),
             // It's unclear to me what CSS-wide keywords would mean in a style-range query;
             // for now, at least, they'll just fail to resolve.
             QueryExpressionValue::Keyword(_) => None,

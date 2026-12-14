@@ -14,7 +14,7 @@ use crate::parser::{Parse, ParserContext};
 use crate::selector_map::PrecomputedHashMap;
 use crate::str::HTML_SPACE_CHARACTERS;
 use crate::values::computed::LengthPercentage as ComputedLengthPercentage;
-use crate::values::computed::{Context, Percentage, ToComputedValue};
+use crate::values::computed::{ValueContext, Percentage, ToComputedValue};
 use crate::values::generics::length::GenericAnchorSizeFunction;
 use crate::values::generics::position::PositionComponent as GenericPositionComponent;
 use crate::values::generics::position::PositionOrAuto as GenericPositionOrAuto;
@@ -310,7 +310,7 @@ impl<S> PositionComponent<S> {
 impl<S: Side> ToComputedValue for PositionComponent<S> {
     type ComputedValue = ComputedLengthPercentage;
 
-    fn to_computed_value(&self, context: &Context) -> Self::ComputedValue {
+    fn to_computed_value(&self, context: &ValueContext) -> Self::ComputedValue {
         match *self {
             PositionComponent::Center => ComputedLengthPercentage::new_percent(Percentage(0.5)),
             PositionComponent::Side(ref keyword, None) => {

@@ -19,7 +19,7 @@ use crate::values::computed::effects::BoxShadow as ComputedBoxShadow;
 use crate::values::computed::effects::SimpleShadow as ComputedSimpleShadow;
 #[cfg(feature = "gecko")]
 use crate::values::computed::url::ComputedUrl;
-use crate::values::computed::{Context, ToComputedValue};
+use crate::values::computed::{ValueContext, ToComputedValue};
 use crate::values::generics::effects::BoxShadow as GenericBoxShadow;
 use crate::values::generics::effects::Filter as GenericFilter;
 use crate::values::generics::effects::SimpleShadow as GenericSimpleShadow;
@@ -52,7 +52,7 @@ impl FilterFactor {
 
 impl ToComputedValue for FilterFactor {
     type ComputedValue = ComputedNumber;
-    fn to_computed_value(&self, context: &Context) -> Self::ComputedValue {
+    fn to_computed_value(&self, context: &ValueContext) -> Self::ComputedValue {
         self.0.to_computed_value(context).value()
     }
     fn from_computed_value(computed: &Self::ComputedValue) -> Self {
@@ -170,7 +170,7 @@ impl ToComputedValue for BoxShadow {
     type ComputedValue = ComputedBoxShadow;
 
     #[inline]
-    fn to_computed_value(&self, context: &Context) -> Self::ComputedValue {
+    fn to_computed_value(&self, context: &ValueContext) -> Self::ComputedValue {
         ComputedBoxShadow {
             base: self.base.to_computed_value(context),
             spread: self
@@ -383,7 +383,7 @@ impl ToComputedValue for SimpleShadow {
     type ComputedValue = ComputedSimpleShadow;
 
     #[inline]
-    fn to_computed_value(&self, context: &Context) -> Self::ComputedValue {
+    fn to_computed_value(&self, context: &ValueContext) -> Self::ComputedValue {
         ComputedSimpleShadow {
             color: self
                 .color

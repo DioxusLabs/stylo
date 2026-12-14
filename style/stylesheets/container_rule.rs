@@ -618,78 +618,7 @@ pub static CONTAINER_FEATURES: [QueryFeatureDescription; 6] = [
 /// Result of a container size query, signifying the hypothetical containment boundary in terms of physical axes.
 /// Defined by up to two size containers. Queries on logical axes are resolved with respect to the querying
 /// element's writing mode.
-#[derive(Copy, Clone, Default)]
-pub struct ContainerSizeQueryResult {
-    width: Option<Au>,
-    height: Option<Au>,
-}
-
-impl ContainerSizeQueryResult {
-    fn get_viewport_size(context: &Context) -> Size2D<Au> {
-        use crate::values::specified::ViewportVariant;
-        context.viewport_size_for_viewport_unit_resolution(ViewportVariant::Small)
-    }
-
-    fn get_logical_viewport_size(context: &Context) -> LogicalSize<Au> {
-        LogicalSize::from_physical(
-            context.builder.writing_mode,
-            Self::get_viewport_size(context),
-        )
-    }
-
-    /// Get the inline-size of the query container.
-    pub fn get_container_inline_size(&self, context: &Context) -> Au {
-        if context.builder.writing_mode.is_horizontal() {
-            if let Some(w) = self.width {
-                return w;
-            }
-        } else if let Some(h) = self.height {
-            return h;
-        }
-        Self::get_logical_viewport_size(context).inline
-    }
-
-    /// Get the block-size of the query container.
-    pub fn get_container_block_size(&self, context: &Context) -> Au {
-        if context.builder.writing_mode.is_horizontal() {
-            self.get_container_height(context)
-        } else {
-            self.get_container_width(context)
-        }
-    }
-
-    /// Get the width of the query container.
-    pub fn get_container_width(&self, context: &Context) -> Au {
-        if let Some(w) = self.width {
-            return w;
-        }
-        Self::get_viewport_size(context).width
-    }
-
-    /// Get the height of the query container.
-    pub fn get_container_height(&self, context: &Context) -> Au {
-        if let Some(h) = self.height {
-            return h;
-        }
-        Self::get_viewport_size(context).height
-    }
-
-    // Merge the result of a subsequent lookup, preferring the initial result.
-    fn merge(self, new_result: Self) -> Self {
-        let mut result = self;
-        if let Some(width) = new_result.width {
-            result.width.get_or_insert(width);
-        }
-        if let Some(height) = new_result.height {
-            result.height.get_or_insert(height);
-        }
-        result
-    }
-
-    fn is_complete(&self) -> bool {
-        self.width.is_some() && self.height.is_some()
-    }
-}
+pub use crate::values::context::ContainerSizeQueryResult;
 
 /// Unevaluated lazy container size query.
 pub enum ContainerSizeQuery<'a> {

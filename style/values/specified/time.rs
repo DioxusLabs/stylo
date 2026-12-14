@@ -10,7 +10,7 @@ use crate::parser::{Parse, ParserContext};
 use crate::typed_om::{NumericType, NumericValue, ToTyped, TypedValue, UnitValue};
 use crate::values::CSSFloat;
 use crate::values::computed::time::Time as ComputedTime;
-use crate::values::computed::{Context, ToComputedValue};
+use crate::values::computed::{ValueContext, ToComputedValue};
 use crate::values::specified::calc::{CalcNode, CalcNumeric, Leaf, PercentageContext};
 use crate::values::tagged_numeric::{NumericUnion, Unpacked};
 use cssparser::{Parser, Token, match_ignore_ascii_case};
@@ -139,7 +139,7 @@ impl ToCss for NoCalcTime {
 impl ToComputedValue for NoCalcTime {
     type ComputedValue = ComputedTime;
 
-    fn to_computed_value(&self, _: &Context) -> Self::ComputedValue {
+    fn to_computed_value(&self, _: &ValueContext) -> Self::ComputedValue {
         ComputedTime::from_seconds(self.seconds())
     }
 
@@ -281,7 +281,7 @@ impl Zero for Time {
 impl ToComputedValue for Time {
     type ComputedValue = ComputedTime;
 
-    fn to_computed_value(&self, context: &Context) -> Self::ComputedValue {
+    fn to_computed_value(&self, context: &ValueContext) -> Self::ComputedValue {
         match self.0.unpack() {
             Unpacked::Inline(unit, value) => {
                 NoCalcTime::new(unit, value).to_computed_value(context)

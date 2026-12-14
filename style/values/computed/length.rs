@@ -12,7 +12,7 @@ use crate::typed_om::{NumericType, NumericValue, ToTyped, TypedValue, UnitValue}
 use crate::values::CSSFloat;
 #[cfg(feature = "gecko")]
 use crate::values::DashedIdent;
-use crate::values::animated::{Context as AnimatedContext, ToAnimatedValue};
+use crate::values::animated::{ValueContext as AnimatedContext, ToAnimatedValue};
 use crate::values::computed::position::TryTacticAdjustment;
 use crate::values::computed::{NonNegativeNumber, Percentage, Zoom};
 use crate::values::generics::NonNegative;
@@ -23,7 +23,7 @@ use crate::values::generics::length::{
 #[cfg(feature = "gecko")]
 use crate::values::generics::position::TreeScoped;
 use crate::values::generics::{ClampToNonNegative, length as generics};
-use crate::values::resolved::{Context as ResolvedContext, ToResolvedValue};
+use crate::values::resolved::{ValueContext as ResolvedContext, ToResolvedValue};
 use app_units::Au;
 use std::fmt::{self, Write};
 use std::ops::{Add, AddAssign, Div, Mul, MulAssign, Neg, Sub, SubAssign};
@@ -131,7 +131,7 @@ impl ToResolvedValue for CSSPixelLength {
     type ResolvedValue = Self;
 
     fn to_resolved_value(self, context: &ResolvedContext) -> Self::ResolvedValue {
-        Self(context.style.effective_zoom.unzoom(self.0))
+        Self(context.effective_zoom.unzoom(self.0))
     }
 
     #[inline]
@@ -144,7 +144,7 @@ impl ToAnimatedValue for CSSPixelLength {
     type AnimatedValue = Self;
 
     fn to_animated_value(self, context: &AnimatedContext) -> Self::AnimatedValue {
-        Self(context.style.effective_zoom.unzoom(self.0))
+        Self(context.effective_zoom.unzoom(self.0))
     }
 
     #[inline]

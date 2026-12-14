@@ -7,10 +7,9 @@
 use crate::Zero;
 use crate::derives::*;
 use crate::parser::{Parse, ParserContext};
-use crate::properties::longhands::writing_mode::computed_value::T as SpecifiedWritingMode;
 use crate::values::computed;
 use crate::values::computed::text::TextEmphasisStyle as ComputedTextEmphasisStyle;
-use crate::values::computed::{Context, ToComputedValue};
+use crate::values::computed::{ValueContext, ToComputedValue};
 use crate::values::generics::NumberOrAuto;
 use crate::values::generics::text::{
     GenericHyphenateLimitChars, GenericInitialLetter, GenericTextDecorationInset,
@@ -58,7 +57,7 @@ pub struct LetterSpacing(pub Spacing);
 impl ToComputedValue for LetterSpacing {
     type ComputedValue = computed::LetterSpacing;
 
-    fn to_computed_value(&self, context: &Context) -> Self::ComputedValue {
+    fn to_computed_value(&self, context: &ValueContext) -> Self::ComputedValue {
         use computed::text::GenericLetterSpacing;
         match self.0 {
             Spacing::Normal => GenericLetterSpacing(computed::LengthPercentage::zero()),
@@ -85,7 +84,7 @@ pub struct WordSpacing(pub Spacing);
 impl ToComputedValue for WordSpacing {
     type ComputedValue = computed::WordSpacing;
 
-    fn to_computed_value(&self, context: &Context) -> Self::ComputedValue {
+    fn to_computed_value(&self, context: &ValueContext) -> Self::ComputedValue {
         match self.0 {
             Spacing::Normal => computed::LengthPercentage::zero(),
             Spacing::Value(ref v) => v.to_computed_value(context),
@@ -508,6 +507,24 @@ pub enum TextAlignKeyword {
     MozRight,
 }
 
+impl TextAlignKeyword {
+    #[inline]
+    fn from_u8(v: u8) -> Self {
+        match v {
+            0 => Self::Start,
+            1 => Self::Left,
+            2 => Self::Right,
+            3 => Self::Center,
+            4 => Self::Justify,
+            5 => Self::End,
+            6 => Self::MozCenter,
+            7 => Self::MozLeft,
+            8 => Self::MozRight,
+            _ => Self::Start,
+        }
+    }
+}
+
 /// Specified value of text-align property.
 #[derive(
     Clone,
@@ -549,7 +566,7 @@ impl ToComputedValue for TextAlign {
     type ComputedValue = TextAlignKeyword;
 
     #[inline]
-    fn to_computed_value(&self, _context: &Context) -> Self::ComputedValue {
+    fn to_computed_value(&self, _context: &ValueContext) -> Self::ComputedValue {
         match *self {
             TextAlign::Keyword(key) => key,
             TextAlign::MatchParent => {
@@ -559,14 +576,11 @@ impl ToComputedValue for TextAlign {
                 // In that case, the default behavior here will set it to left,
                 // but we want to set it to right -- instead set it to the default (`start`),
                 // which will do the right thing in this case (but not the general case)
-                if _context.builder.is_root_element {
+                if _context.snapshot.is_root_element {
                     return TextAlignKeyword::Start;
                 }
-                let parent = *_context
-                    .builder
-                    .get_parent_inherited_text()
-                    .get_text_align();
-                let ltr = _context.builder.inherited_writing_mode().is_bidi_ltr();
+                let parent = TextAlignKeyword::from_u8(_context.host.parent_text_align_u8());
+                let ltr = _context.snapshot.inherited_writing_mode_is_bidi_ltr;
                 match (parent, ltr) {
                     (TextAlignKeyword::Start, true) => TextAlignKeyword::Left,
                     (TextAlignKeyword::Start, false) => TextAlignKeyword::Right,
@@ -576,10 +590,7 @@ impl ToComputedValue for TextAlign {
                 }
             },
             TextAlign::MozCenterOrInherit => {
-                let parent = *_context
-                    .builder
-                    .get_parent_inherited_text()
-                    .get_text_align();
+                let parent = TextAlignKeyword::from_u8(_context.host.parent_text_align_u8());
                 if parent == TextAlignKeyword::Start {
                     TextAlignKeyword::Center
                 } else {
@@ -684,7 +695,7 @@ impl ToComputedValue for TextEmphasisStyle {
     type ComputedValue = ComputedTextEmphasisStyle;
 
     #[inline]
-    fn to_computed_value(&self, context: &Context) -> Self::ComputedValue {
+    fn to_computed_value(&self, context: &ValueContext) -> Self::ComputedValue {
         match *self {
             TextEmphasisStyle::Keyword { fill, shape } => {
                 let shape = shape.unwrap_or_else(|| {
@@ -693,9 +704,7 @@ impl ToComputedValue for TextEmphasisStyle {
                     //
                     // Also should probably use WritingMode::is_vertical rather
                     // than the computed value of the `writing-mode` property.
-                    if *context.style().get_inherited_box().get_writing_mode()
-                        == SpecifiedWritingMode::HorizontalTb
-                    {
+                    if context.snapshot.writing_mode_is_horizontal_tb {
                         TextEmphasisShapeKeyword::Circle
                     } else {
                         TextEmphasisShapeKeyword::Sesame

@@ -28,6 +28,7 @@ pub use crate::url::CssUrl;
 
 pub mod animated;
 pub mod computed;
+pub mod context;
 pub mod distance;
 pub mod generics;
 pub mod resolved;

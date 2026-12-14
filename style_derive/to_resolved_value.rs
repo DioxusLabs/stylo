@@ -19,7 +19,7 @@ pub fn derive(input: DeriveInput) -> TokenStream {
              #[inline]
              fn to_resolved_value(
                  self,
-                 context: &crate::values::resolved::Context,
+                 context: &crate::values::resolved::ValueContext,
              ) -> Self::ResolvedValue {
                  #to_body
              }

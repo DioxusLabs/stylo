@@ -70,6 +70,7 @@ pub mod ${property.ident} {
                             if !context.builder.effective_zoom_for_inheritance.is_one() {
                                 let old_zoom = context.builder.effective_zoom;
                                 context.builder.effective_zoom = context.builder.effective_zoom_for_inheritance;
+                                context.snapshot.effective_zoom = context.builder.effective_zoom;
                                 let computed = context.builder.inherited_style.slow_clone_${property.ident}();
                                 let specified = computed::ToComputedValue::from_computed_value(&computed);
                                 % if property.boxed:
@@ -78,6 +79,7 @@ pub mod ${property.ident} {
                                 let decl = PropertyDeclaration::${property.camel_case}(specified);
                                 unsafe { cascade_property(&decl, context) };
                                 context.builder.effective_zoom = old_zoom;
+                                context.snapshot.effective_zoom = old_zoom;
                                 return;
                             }
                         % endif
@@ -129,9 +131,9 @@ pub mod ${property.ident} {
             context.builder.put_${property.style_struct.name_lower}(s);
         % else:
             % if property.boxed:
-            let computed = (**specified_value).to_computed_value(context);
+            let computed = (**specified_value).to_computed_value(&context.as_value_context());
             % else:
-            let computed = specified_value.to_computed_value(context);
+            let computed = specified_value.to_computed_value(&context.as_value_context());
             % endif
             context.builder.set_${property.ident}(computed)
         % endif
@@ -299,7 +301,7 @@ pub mod ${property.ident} {
         impl ToResolvedValue for ComputedList {
             type ResolvedValue = ResolvedList;
 
-            fn to_resolved_value(self, context: &crate::values::resolved::Context) -> Self::ResolvedValue {
+            fn to_resolved_value(self, context: &crate::values::resolved::ValueContext) -> Self::ResolvedValue {
                 OwnedList(
                     self.0
                         .iter()
@@ -347,7 +349,7 @@ pub mod ${property.ident} {
         impl ToAnimatedValue for ComputedList {
             type AnimatedValue = AnimatedList;
 
-            fn to_animated_value(self, context: &crate::values::animated::Context) -> Self::AnimatedValue {
+            fn to_animated_value(self, context: &crate::values::animated::ValueContext) -> Self::AnimatedValue {
                 OwnedList(
                     self.0.iter().map(|v| v.clone().to_animated_value(context)).collect()
                 )
@@ -447,7 +449,7 @@ pub mod ${property.ident} {
     impl SpecifiedValue {
         fn compute_iter<'a, 'cx, 'cx_a>(
             &'a self,
-            context: &'cx computed::Context<'cx_a>,
+            context: &'cx computed::ValueContext<'cx_a>,
         ) -> computed_value::Iter<'a, 'cx, 'cx_a> {
             computed_value::Iter::new(context, &self.0)
         }
@@ -458,7 +460,7 @@ pub mod ${property.ident} {
         type ComputedValue = computed_value::T;
 
         #[inline]
-        fn to_computed_value(&self, context: &computed::Context) -> computed_value::T {
+        fn to_computed_value(&self, context: &computed::ValueContext) -> computed_value::T {
             % if not is_shared_list:
             use std::iter::FromIterator;
             % endif

@@ -18,6 +18,7 @@ mod color;
 mod counters;
 
 use crate::values::computed::{self, Length};
+pub use crate::values::context::ResolvedValueContext as ValueContext;
 
 /// Element-specific information needed to resolve property values.
 #[cfg(feature = "gecko")]
@@ -44,6 +45,52 @@ pub struct Context<'a> {
     pub current_longhand: Option<LonghandId>,
 }
 
+impl<'a> crate::values::context::ResolvedContextHost for Context<'a> {
+    fn current_color(&self) -> &crate::color::AbsoluteColor {
+        self.style.get_inherited_text().get_color()
+    }
+
+    fn font_size(&self) -> crate::values::computed::CSSPixelLength {
+        self.style.get_font().slow_clone_font_size().computed_size()
+    }
+
+    fn border_style_is_none_or_hidden(&self, longhand: LonghandId) -> bool {
+        match longhand {
+            LonghandId::BorderTopWidth => self.style.get_border_top_style().none_or_hidden(),
+            LonghandId::BorderRightWidth => self.style.get_border_right_style().none_or_hidden(),
+            LonghandId::BorderBottomWidth => self.style.get_border_bottom_style().none_or_hidden(),
+            LonghandId::BorderLeftWidth => self.style.get_border_left_style().none_or_hidden(),
+            _ => {
+                debug_assert!(false, "Expected a physical border-width longhand");
+                false
+            },
+        }
+    }
+
+    fn has_initial_animation_timeline(&self) -> bool {
+        self.style.get_ui().has_initial_animation_timeline()
+    }
+}
+
+impl<'a> Context<'a> {
+    /// Produces a zero-cost `ValueContext` reading only inline fields on `ComputedValues`.
+    #[inline]
+    pub fn as_value_context(&self) -> ValueContext<'_> {
+        let (is_before_or_after_pseudo, is_marker_pseudo) = match self.style.pseudo() {
+            Some(ref pseudo) => (pseudo.is_before_or_after(), pseudo.is_marker()),
+            None => (false, false),
+        };
+        ValueContext {
+            effective_zoom: self.style.effective_zoom,
+            for_property: &self.for_property,
+            current_longhand: self.current_longhand,
+            is_before_or_after_pseudo,
+            is_marker_pseudo,
+            host: self,
+        }
+    }
+}
+
 /// A trait to represent the conversion between resolved and resolved values.
 ///
 /// This trait is derivable with `#[derive(ToResolvedValue)]`.
@@ -56,7 +103,7 @@ pub trait ToResolvedValue {
     type ResolvedValue;
 
     /// Convert a resolved value to a resolved value.
-    fn to_resolved_value(self, context: &Context) -> Self::ResolvedValue;
+    fn to_resolved_value(self, context: &ValueContext) -> Self::ResolvedValue;
 
     /// Convert a resolved value to resolved value form.
     fn from_resolved_value(resolved: Self::ResolvedValue) -> Self;
@@ -68,7 +115,7 @@ macro_rules! trivial_to_resolved_value {
             type ResolvedValue = Self;
 
             #[inline]
-            fn to_resolved_value(self, _: &Context) -> Self {
+            fn to_resolved_value(self, _: &ValueContext) -> Self {
                 self
             }
 
@@ -111,7 +158,7 @@ impl ToResolvedValue for Au {
     type ResolvedValue = Length;
 
     #[inline]
-    fn to_resolved_value(self, context: &Context) -> Self::ResolvedValue {
+    fn to_resolved_value(self, context: &ValueContext) -> Self::ResolvedValue {
         Length::new(self.to_f32_px()).to_resolved_value(context)
     }
 
@@ -132,7 +179,7 @@ where
     );
 
     #[inline]
-    fn to_resolved_value(self, context: &Context) -> Self::ResolvedValue {
+    fn to_resolved_value(self, context: &ValueContext) -> Self::ResolvedValue {
         (
             self.0.to_resolved_value(context),
             self.1.to_resolved_value(context),
@@ -155,7 +202,7 @@ where
     type ResolvedValue = Option<<T as ToResolvedValue>::ResolvedValue>;
 
     #[inline]
-    fn to_resolved_value(self, context: &Context) -> Self::ResolvedValue {
+    fn to_resolved_value(self, context: &ValueContext) -> Self::ResolvedValue {
         self.map(|item| item.to_resolved_value(context))
     }
 
@@ -172,7 +219,7 @@ where
     type ResolvedValue = SmallVec<[<T as ToResolvedValue>::ResolvedValue; 1]>;
 
     #[inline]
-    fn to_resolved_value(self, context: &Context) -> Self::ResolvedValue {
+    fn to_resolved_value(self, context: &ValueContext) -> Self::ResolvedValue {
         self.into_iter()
             .map(|item| item.to_resolved_value(context))
             .collect()
@@ -191,7 +238,7 @@ where
     type ResolvedValue = Vec<<T as ToResolvedValue>::ResolvedValue>;
 
     #[inline]
-    fn to_resolved_value(self, context: &Context) -> Self::ResolvedValue {
+    fn to_resolved_value(self, context: &ValueContext) -> Self::ResolvedValue {
         self.into_iter()
             .map(|item| item.to_resolved_value(context))
             .collect()
@@ -210,7 +257,7 @@ where
     type ResolvedValue = thin_vec::ThinVec<<T as ToResolvedValue>::ResolvedValue>;
 
     #[inline]
-    fn to_resolved_value(self, context: &Context) -> Self::ResolvedValue {
+    fn to_resolved_value(self, context: &ValueContext) -> Self::ResolvedValue {
         self.into_iter()
             .map(|item| item.to_resolved_value(context))
             .collect()
@@ -229,7 +276,7 @@ where
     type ResolvedValue = Box<<T as ToResolvedValue>::ResolvedValue>;
 
     #[inline]
-    fn to_resolved_value(self, context: &Context) -> Self::ResolvedValue {
+    fn to_resolved_value(self, context: &ValueContext) -> Self::ResolvedValue {
         Box::new(T::to_resolved_value(*self, context))
     }
 
@@ -246,7 +293,7 @@ where
     type ResolvedValue = Box<[<T as ToResolvedValue>::ResolvedValue]>;
 
     #[inline]
-    fn to_resolved_value(self, context: &Context) -> Self::ResolvedValue {
+    fn to_resolved_value(self, context: &ValueContext) -> Self::ResolvedValue {
         Vec::from(self)
             .to_resolved_value(context)
             .into_boxed_slice()
@@ -265,7 +312,7 @@ where
     type ResolvedValue = crate::OwnedSlice<<T as ToResolvedValue>::ResolvedValue>;
 
     #[inline]
-    fn to_resolved_value(self, context: &Context) -> Self::ResolvedValue {
+    fn to_resolved_value(self, context: &ValueContext) -> Self::ResolvedValue {
         self.into_box().to_resolved_value(context).into()
     }
 
@@ -287,7 +334,7 @@ where
     type ResolvedValue = Self;
 
     #[inline]
-    fn to_resolved_value(self, _: &Context) -> Self {
+    fn to_resolved_value(self, _: &ValueContext) -> Self {
         self
     }
 
@@ -305,7 +352,7 @@ where
     type ResolvedValue = Self;
 
     #[inline]
-    fn to_resolved_value(self, _: &Context) -> Self {
+    fn to_resolved_value(self, _: &ValueContext) -> Self {
         self
     }
 

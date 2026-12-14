@@ -1756,7 +1756,7 @@ impl ComputedValues {
                 };
                 if let Some(c) = context {
                     c.current_longhand = Some(property_id);
-                    value.to_resolved_value(c).to_css(&mut dest)
+                    value.to_resolved_value(&c.as_value_context()).to_css(&mut dest)
                 } else {
                     value.to_css(&mut dest)
                 }
@@ -1811,7 +1811,7 @@ impl ComputedValues {
                 };
                 if let Some(c) = context {
                     c.current_longhand = Some(physical_property_id);
-                    let resolved = computed_value.to_resolved_value(c);
+                    let resolved = computed_value.to_resolved_value(&c.as_value_context());
                     computed_value = ToResolvedValue::from_resolved_value(resolved);
                 }
                 let specified = ToComputedValue::from_computed_value(&computed_value);
@@ -1977,14 +1977,14 @@ impl ComputedValues {
                 else {
                     return String::new();
                 };
-                let mut context = resolved::Context {
+                let context = resolved::Context {
                     style: self,
                     for_property: PropertyId::Custom(name.clone()),
                     current_longhand: None,
                 };
                 value
                     .clone()
-                    .to_resolved_value(&mut context)
+                    .to_resolved_value(&context.as_value_context())
                     .to_css_string()
             }
         }

@@ -21,7 +21,7 @@ use crate::derives::*;
 use crate::device::Device;
 use crate::dom::DummyElementContext;
 use crate::dom::ElementContext;
-use crate::font_metrics::{FontMetrics, FontMetricsOrientation};
+use crate::font_metrics::{FontMetrics, FontMetricsOrientation, QueryFontMetricsFlags};
 #[cfg(feature = "gecko")]
 use crate::properties;
 use crate::properties::{ComputedValues, StyleBuilder};
@@ -31,9 +31,13 @@ use crate::stylesheets::container_rule::{
     ContainerInfo, ContainerSizeQuery, ContainerSizeQueryResult,
 };
 use crate::stylist::Stylist;
+pub use crate::values::context::ComputeValueContext as ValueContext;
+use crate::values::context::{
+    ComputeContextHost, ComputeSnapshot, FontSizeMetrics, RootFontMetricUnit,
+};
 use crate::values::generics::ClampToNonNegative;
-use crate::values::specified::font::QueryFontMetricsFlags;
-use crate::values::specified::length::FontBaseSize;
+use crate::values::specified::color::{ColorSchemeFlags, SystemColor};
+use crate::values::specified::length::{FontBaseSize, LineHeightBase};
 use crate::values::specified::random::RandomCacheKey;
 use crate::{ArcSlice, Atom, One};
 use euclid::{Point2D, Rect, Size2D, default};
@@ -256,9 +260,79 @@ pub struct Context<'a> {
 
     /// Caches for evaluation of tree-counting functions.
     pub tree_counting_caches: RefCell<&'a mut TreeCountingCaches>,
+
+    /// Concrete data-only snapshot of hot cascade/device state, synced whenever
+    /// prioritary properties change.
+    pub snapshot: ComputeSnapshot,
 }
 
 impl<'a> Context<'a> {
+    #[inline]
+    fn build_snapshot(builder: &StyleBuilder<'_>) -> ComputeSnapshot {
+        use crate::properties::longhands::writing_mode::computed_value::T as SpecifiedWritingMode;
+        let font = builder.get_font();
+        let parent_font = builder.get_parent_font();
+        let cur_fs = font.slow_clone_font_size();
+        let par_fs = parent_font.slow_clone_font_size();
+        let device = builder.device;
+        ComputeSnapshot {
+            effective_zoom: builder.effective_zoom,
+            effective_zoom_for_inheritance: builder.effective_zoom_for_inheritance,
+            writing_mode: builder.writing_mode,
+            color_scheme: builder.color_scheme,
+            is_root_element: builder.is_root_element,
+            text_zoom_enabled: font.get__x_text_scale().text_zoom_enabled(),
+            chrome_rules_enabled: device.chrome_rules_enabled_for_document(),
+            is_dark_color_scheme: device.is_dark_color_scheme(builder.color_scheme),
+            writing_mode_is_horizontal_tb: *builder.get_inherited_box().get_writing_mode()
+                == SpecifiedWritingMode::HorizontalTb,
+            inherited_writing_mode_is_bidi_ltr: builder.inherited_writing_mode().is_bidi_ltr(),
+            current_font_size: FontSizeMetrics {
+                computed_size: cur_fs.computed_size,
+                used_size: cur_fs.used_size,
+            },
+            parent_font_size: FontSizeMetrics {
+                computed_size: par_fs.computed_size,
+                used_size: par_fs.used_size,
+            },
+            root_font_size: device.root_font_size(),
+            device_pixel_ratio: device.device_pixel_ratio().get(),
+            app_units_per_device_pixel: device.app_units_per_device_pixel(),
+            parent_color: *builder.get_parent_inherited_text().get_color(),
+        }
+    }
+
+    /// Refreshes the hot concrete snapshot from `self.builder`.
+    /// Called after prioritary properties (`writing-mode`, `zoom`, `font-size`,
+    /// `color-scheme`, etc.) mutate `self.builder`.
+    #[inline]
+    pub fn sync_snapshot(&mut self) {
+        self.snapshot = Self::build_snapshot(&self.builder);
+    }
+
+    /// Produces a lightweight borrowed `ValueContext` for `ToComputedValue`.
+    #[inline]
+    pub fn as_value_context(&self) -> ValueContext<'_, 'a> {
+        debug_assert_eq!(self.snapshot.effective_zoom, self.builder.effective_zoom);
+        debug_assert_eq!(self.snapshot.writing_mode, self.builder.writing_mode);
+        debug_assert_eq!(self.snapshot.color_scheme, self.builder.color_scheme);
+        debug_assert_eq!(
+            self.snapshot.current_font_size.computed_size,
+            self.builder.get_font().slow_clone_font_size().computed_size
+        );
+        ValueContext {
+            snapshot: &self.snapshot,
+            quirks_mode: self.quirks_mode,
+            scope: self.scope,
+            in_media_query: self.in_media_query,
+            in_container_query: self.in_container_query,
+            for_non_inherited_property: self.for_non_inherited_property,
+            for_smil_animation: self.for_smil_animation,
+            rule_cache_conditions: &self.rule_cache_conditions,
+            flags: &self.builder.flags,
+            host: self,
+        }
+    }
     /// Lazily evaluate the container size query, returning the result.
     pub fn get_container_size_query(&self) -> ContainerSizeQueryResult {
         let mut resolved = self.container_size_query.borrow_mut();
@@ -274,8 +348,10 @@ impl<'a> Context<'a> {
     {
         let mut conditions = RuleCacheConditions::default();
         let mut tree_counting_caches = TreeCountingCaches::default();
+        let builder = StyleBuilder::for_inheritance(device, None, None, None);
+        let snapshot = Self::build_snapshot(&builder);
         let context = Context {
-            builder: StyleBuilder::for_inheritance(device, None, None, None),
+            builder,
             cached_system_font: None,
             in_media_query: true,
             in_container_query: false,
@@ -289,6 +365,7 @@ impl<'a> Context<'a> {
             container_size_query: RefCell::new(ContainerSizeQuery::none()),
             element_context: &DummyElementContext {},
             tree_counting_caches: RefCell::new(&mut tree_counting_caches),
+            snapshot,
         };
         f(&context)
     }
@@ -316,8 +393,10 @@ impl<'a> Context<'a> {
 
         let style = style.as_deref();
         let quirks_mode = device.quirks_mode();
+        let builder = StyleBuilder::for_inheritance(device, stylist, style, None);
+        let snapshot = Self::build_snapshot(&builder);
         let context = Context {
-            builder: StyleBuilder::for_inheritance(device, stylist, style, None),
+            builder,
             cached_system_font: None,
             in_media_query: false,
             in_container_query: true,
@@ -331,6 +410,7 @@ impl<'a> Context<'a> {
             container_size_query: RefCell::new(container_size_query),
             element_context,
             tree_counting_caches: RefCell::new(&mut tree_counting_caches),
+            snapshot,
         };
 
         f(&context)
@@ -352,6 +432,7 @@ impl<'a> Context<'a> {
         {
             included_cascade_flags.insert(RuleCascadeFlags::APPEARANCE_BASE);
         }
+        let snapshot = Self::build_snapshot(&builder);
         Self {
             builder,
             cached_system_font: None,
@@ -367,6 +448,7 @@ impl<'a> Context<'a> {
             container_size_query: RefCell::new(container_size_query),
             element_context,
             tree_counting_caches: RefCell::new(tree_counting_caches),
+            snapshot,
         }
     }
 
@@ -380,6 +462,7 @@ impl<'a> Context<'a> {
         element_context: &'a dyn ElementContext,
         tree_counting_caches: &'a mut TreeCountingCaches,
     ) -> Self {
+        let snapshot = Self::build_snapshot(&builder);
         Self {
             builder,
             cached_system_font: None,
@@ -395,6 +478,7 @@ impl<'a> Context<'a> {
             container_size_query: RefCell::new(container_size_query),
             element_context,
             tree_counting_caches: RefCell::new(tree_counting_caches),
+            snapshot,
         }
     }
 
@@ -404,8 +488,10 @@ impl<'a> Context<'a> {
         rule_cache_conditions: &'a mut RuleCacheConditions,
         tree_counting_caches: &'a mut TreeCountingCaches,
     ) -> Self {
+        let builder = StyleBuilder::new(stylist.device(), Some(stylist), None, None, None, false);
+        let snapshot = Self::build_snapshot(&builder);
         Self {
-            builder: StyleBuilder::new(stylist.device(), Some(stylist), None, None, None, false),
+            builder,
             cached_system_font: None,
             // Because font-relative values are disallowed in @property initial values, we do not
             // need to keep track of whether we're in a media query, whether we're in a container
@@ -422,6 +508,7 @@ impl<'a> Context<'a> {
             container_size_query: RefCell::new(ContainerSizeQuery::none()),
             element_context: &DummyElementContext {},
             tree_counting_caches: RefCell::new(tree_counting_caches),
+            snapshot,
         }
     }
 
@@ -454,7 +541,7 @@ impl<'a> Context<'a> {
             FontBaseSize::CurrentStyle => ComputedValueFlags::DEPENDS_ON_SELF_FONT_METRICS,
             FontBaseSize::InheritedStyle => ComputedValueFlags::DEPENDS_ON_INHERITED_FONT_METRICS,
         });
-        let size = base_size.resolve(self).used_size();
+        let size = base_size.resolve(&self.as_value_context()).used_size();
         let style = self.style();
 
         let (wm, font) = match base_size {
@@ -601,16 +688,140 @@ impl<'a> Context<'a> {
     }
 }
 
+impl ComputeContextHost for Context<'_> {
+    fn query_font_metrics(
+        &self,
+        base_size: FontBaseSize,
+        orientation: FontMetricsOrientation,
+        flags: QueryFontMetricsFlags,
+    ) -> FontMetrics {
+        Context::query_font_metrics(self, base_size, orientation, flags)
+    }
+
+    fn get_container_size_query(&self) -> ContainerSizeQueryResult {
+        Context::get_container_size_query(self)
+    }
+
+    fn viewport_size_for_viewport_unit_resolution(
+        &self,
+        variant: ViewportVariant,
+    ) -> default::Size2D<app_units::Au> {
+        Context::viewport_size_for_viewport_unit_resolution(self, variant)
+    }
+
+    fn calc_line_height(
+        &self,
+        line_height_base: LineHeightBase,
+        use_default_style: bool,
+    ) -> NonNegativeLength {
+        if use_default_style {
+            self.device()
+                .calc_line_height(self.default_style().get_font(), self.style().writing_mode, None)
+        } else {
+            self.builder
+                .calc_line_height(self.device(), line_height_base, self.style().writing_mode)
+        }
+    }
+
+    fn root_font_metric(&self, unit: RootFontMetricUnit) -> CSSPixelLength {
+        match unit {
+            RootFontMetricUnit::Ex => self.device().root_font_metrics_ex(),
+            RootFontMetricUnit::Ch => self.device().root_font_metrics_ch(),
+            RootFontMetricUnit::Cap => self.device().root_font_metrics_cap(),
+            RootFontMetricUnit::Ic => self.device().root_font_metrics_ic(),
+            RootFontMetricUnit::Lh => self.device().root_line_height(),
+        }
+    }
+
+    fn system_color(
+        &self,
+        color: SystemColor,
+        scheme: ColorSchemeFlags,
+    ) -> crate::color::AbsoluteColor {
+        self.device().system_color(color, scheme)
+    }
+
+    fn body_text_color(&self) -> crate::color::AbsoluteColor {
+        self.device().body_text_color()
+    }
+
+    fn zoom_text(&self, size: CSSPixelLength) -> CSSPixelLength {
+        self.device().zoom_text(size)
+    }
+
+    fn is_supported_mime_type(&self, mime_type: &str) -> bool {
+        self.device().is_supported_mime_type(mime_type)
+    }
+
+    fn font_keyword_base_size(&self) -> CSSPixelLength {
+        let font = self.style().get_font();
+        #[cfg(feature = "servo")]
+        let family = &font.font_family.families;
+        #[cfg(feature = "gecko")]
+        let family = &font.mFont.family.families;
+        let generic = family
+            .single_generic()
+            .unwrap_or(self::font::GenericFontFamily::None);
+        #[cfg(feature = "gecko")]
+        {
+            self.device()
+                .base_size_for_generic(&font.mLanguage.0, generic)
+        }
+        #[cfg(feature = "servo")]
+        {
+            self.device().base_size_for_generic(generic)
+        }
+    }
+
+    fn parent_font_weight_float(&self) -> f32 {
+        self.builder.get_parent_font().get_font_weight().value()
+    }
+
+    fn parent_font_keyword_info_raw(&self) -> (u8, f32, CSSPixelLength) {
+        let kw = self
+            .builder
+            .get_parent_font()
+            .slow_clone_font_size()
+            .keyword_info;
+        (kw.kw as u8, kw.factor, kw.offset)
+    }
+
+    fn parent_math_info(&self) -> (i8, bool) {
+        use crate::properties::longhands::math_style::SpecifiedValue as MathStyleValue;
+        let parent_font = self.builder.get_parent_font();
+        (
+            *parent_font.get_math_depth(),
+            *parent_font.get_math_style() == MathStyleValue::Compact,
+        )
+    }
+
+    fn parent_text_align_u8(&self) -> u8 {
+        *self.builder.get_parent_inherited_text().get_text_align() as u8
+    }
+
+    fn query_sibling_count(&self) -> u32 {
+        Context::query_sibling_count(self)
+    }
+
+    fn query_sibling_index(&self) -> u32 {
+        Context::query_sibling_index(self)
+    }
+
+    fn random_base_value(&self, key: &RandomCacheKey) -> f32 {
+        Context::random_base_value(self, key)
+    }
+}
+
 /// An iterator over a slice of computed values
 #[derive(Clone)]
 pub struct ComputedVecIter<'a, 'cx, 'cx_a: 'cx, S: ToComputedValue + 'a> {
-    cx: &'cx Context<'cx_a>,
+    cx: &'cx ValueContext<'cx, 'cx_a>,
     values: &'a [S],
 }
 
 impl<'a, 'cx, 'cx_a: 'cx, S: ToComputedValue + 'a> ComputedVecIter<'a, 'cx, 'cx_a, S> {
     /// Construct an iterator from a slice of specified values and a context
-    pub fn new(cx: &'cx Context<'cx_a>, values: &'a [S]) -> Self {
+    pub fn new(cx: &'cx ValueContext<'cx, 'cx_a>, values: &'a [S]) -> Self {
         ComputedVecIter { cx, values }
     }
 }
@@ -654,7 +865,7 @@ pub trait ToComputedValue {
 
     /// Convert a specified value to a computed value, using itself and the data
     /// inside the `Context`.
-    fn to_computed_value(&self, context: &Context) -> Self::ComputedValue;
+    fn to_computed_value(&self, context: &ValueContext) -> Self::ComputedValue;
 
     /// Convert a computed value to specified value form.
     ///
@@ -674,7 +885,7 @@ where
     );
 
     #[inline]
-    fn to_computed_value(&self, context: &Context) -> Self::ComputedValue {
+    fn to_computed_value(&self, context: &ValueContext) -> Self::ComputedValue {
         (
             self.0.to_computed_value(context),
             self.1.to_computed_value(context),
@@ -697,7 +908,7 @@ where
     type ComputedValue = Option<<T as ToComputedValue>::ComputedValue>;
 
     #[inline]
-    fn to_computed_value(&self, context: &Context) -> Self::ComputedValue {
+    fn to_computed_value(&self, context: &ValueContext) -> Self::ComputedValue {
         self.as_ref().map(|item| item.to_computed_value(context))
     }
 
@@ -714,7 +925,7 @@ where
     type ComputedValue = default::Size2D<<T as ToComputedValue>::ComputedValue>;
 
     #[inline]
-    fn to_computed_value(&self, context: &Context) -> Self::ComputedValue {
+    fn to_computed_value(&self, context: &ValueContext) -> Self::ComputedValue {
         Size2D::new(
             self.width.to_computed_value(context),
             self.height.to_computed_value(context),
@@ -737,7 +948,7 @@ where
     type ComputedValue = Vec<<T as ToComputedValue>::ComputedValue>;
 
     #[inline]
-    fn to_computed_value(&self, context: &Context) -> Self::ComputedValue {
+    fn to_computed_value(&self, context: &ValueContext) -> Self::ComputedValue {
         self.iter()
             .map(|item| item.to_computed_value(context))
             .collect()
@@ -756,7 +967,7 @@ where
     type ComputedValue = Box<<T as ToComputedValue>::ComputedValue>;
 
     #[inline]
-    fn to_computed_value(&self, context: &Context) -> Self::ComputedValue {
+    fn to_computed_value(&self, context: &ValueContext) -> Self::ComputedValue {
         Box::new(T::to_computed_value(self, context))
     }
 
@@ -773,7 +984,7 @@ where
     type ComputedValue = Box<[<T as ToComputedValue>::ComputedValue]>;
 
     #[inline]
-    fn to_computed_value(&self, context: &Context) -> Self::ComputedValue {
+    fn to_computed_value(&self, context: &ValueContext) -> Self::ComputedValue {
         self.iter()
             .map(|item| item.to_computed_value(context))
             .collect()
@@ -792,7 +1003,7 @@ where
     type ComputedValue = crate::OwnedSlice<<T as ToComputedValue>::ComputedValue>;
 
     #[inline]
-    fn to_computed_value(&self, context: &Context) -> Self::ComputedValue {
+    fn to_computed_value(&self, context: &ValueContext) -> Self::ComputedValue {
         self.iter()
             .map(|item| item.to_computed_value(context))
             .collect()
@@ -811,7 +1022,7 @@ where
     type ComputedValue = thin_vec::ThinVec<<T as ToComputedValue>::ComputedValue>;
 
     #[inline]
-    fn to_computed_value(&self, context: &Context) -> Self::ComputedValue {
+    fn to_computed_value(&self, context: &ValueContext) -> Self::ComputedValue {
         self.iter()
             .map(|item| item.to_computed_value(context))
             .collect()
@@ -835,7 +1046,7 @@ where
     type ComputedValue = Self;
 
     #[inline]
-    fn to_computed_value(&self, _: &Context) -> Self {
+    fn to_computed_value(&self, _: &ValueContext) -> Self {
         self.clone()
     }
 
@@ -853,7 +1064,7 @@ where
     type ComputedValue = Self;
 
     #[inline]
-    fn to_computed_value(&self, _: &Context) -> Self {
+    fn to_computed_value(&self, _: &ValueContext) -> Self {
         self.clone()
     }
 
@@ -908,7 +1119,7 @@ impl ToComputedValue for specified::AngleOrPercentage {
     type ComputedValue = AngleOrPercentage;
 
     #[inline]
-    fn to_computed_value(&self, context: &Context) -> AngleOrPercentage {
+    fn to_computed_value(&self, context: &ValueContext) -> AngleOrPercentage {
         match self {
             specified::AngleOrPercentage::Percentage(percentage) => {
                 AngleOrPercentage::Percentage(percentage.to_computed_value(context))
@@ -983,7 +1194,7 @@ impl ToAnimatedValue for ZeroToOneNumber {
     type AnimatedValue = Self;
 
     #[inline]
-    fn to_animated_value(self, _: &crate::values::animated::Context) -> Self::AnimatedValue {
+    fn to_animated_value(self, _: &crate::values::animated::ValueContext) -> Self::AnimatedValue {
         self
     }
 
@@ -1007,7 +1218,7 @@ impl ToAnimatedValue for GreaterThanOrEqualToOneNumber {
     type AnimatedValue = CSSFloat;
 
     #[inline]
-    fn to_animated_value(self, _: &crate::values::animated::Context) -> Self::AnimatedValue {
+    fn to_animated_value(self, _: &crate::values::animated::ValueContext) -> Self::AnimatedValue {
         self.0
     }
 
@@ -1076,7 +1287,7 @@ impl ToComputedValue for specified::NumberOrPercentage {
     type ComputedValue = NumberOrPercentage;
 
     #[inline]
-    fn to_computed_value(&self, context: &Context) -> NumberOrPercentage {
+    fn to_computed_value(&self, context: &ValueContext) -> NumberOrPercentage {
         match self {
             specified::NumberOrPercentage::Percentage(percentage) => {
                 NumberOrPercentage::Percentage(percentage.to_computed_value(context))
@@ -1125,7 +1336,7 @@ impl ToAnimatedValue for PositiveInteger {
     type AnimatedValue = CSSInteger;
 
     #[inline]
-    fn to_animated_value(self, _: &crate::values::animated::Context) -> Self::AnimatedValue {
+    fn to_animated_value(self, _: &crate::values::animated::ValueContext) -> Self::AnimatedValue {
         self.0
     }
 

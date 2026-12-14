@@ -360,6 +360,7 @@ where
                 unvisited_context.builder.substitution_functions.clone();
             context.builder.writing_mode = unvisited_context.builder.writing_mode;
             context.builder.color_scheme = unvisited_context.builder.color_scheme;
+            context.sync_snapshot();
             // We never insert visited styles into the cache so we don't need to try looking it up.
             // It also wouldn't be super-profitable, only a handful :visited properties are
             // non-inherited.
@@ -526,7 +527,7 @@ fn tweak_when_ignoring_colors(
     fn alpha_channel(color: &Color, context: &computed::Context) -> f32 {
         // We assume here currentColor is opaque.
         color
-            .to_computed_value(context)
+            .to_computed_value(&context.as_value_context())
             .resolve_to_absolute(&AbsoluteColor::BLACK)
             .alpha
     }
@@ -545,7 +546,10 @@ fn tweak_when_ignoring_colors(
             // broken in other applications as well, and not honoring
             // transparent makes stuff uglier or break unconditionally
             // (bug 1666059, bug 1755713).
-            if color.honored_in_forced_colors_mode(context, /* allow_transparent = */ true) {
+            if color.honored_in_forced_colors_mode(
+                &context.as_value_context(),
+                /* allow_transparent = */ true,
+            ) {
                 return;
             }
             // For background-color, we revert or initial-with-preserved-alpha
@@ -562,10 +566,10 @@ fn tweak_when_ignoring_colors(
         },
         PropertyDeclaration::Color(ref color) => {
             // We honor color: transparent and system colors.
-            if color
-                .0
-                .honored_in_forced_colors_mode(context, /* allow_transparent = */ true)
-            {
+            if color.0.honored_in_forced_colors_mode(
+                &context.as_value_context(),
+                /* allow_transparent = */ true,
+            ) {
                 return;
             }
             // If the inherited color would be transparent, but we would
@@ -611,8 +615,10 @@ fn tweak_when_ignoring_colors(
             // caret-color doesn't make sense (using currentColor is fine), and
             // we ignore accent-color in high-contrast-mode anyways.
             if let Some(color) = declaration.color_value()
-                && color
-                    .honored_in_forced_colors_mode(context, /* allow_transparent = */ false)
+                && color.honored_in_forced_colors_mode(
+                    &context.as_value_context(),
+                    /* allow_transparent = */ false,
+                )
             {
                 return;
             }
@@ -971,6 +977,7 @@ impl<'a> Cascade<'a> {
             WritingMode | Direction | TextOrientation => {
                 context.builder.writing_mode =
                     crate::logical_geometry::WritingMode::new(context.builder.get_inherited_box());
+                context.sync_snapshot();
             },
             Zoom => {
                 context.builder.recompute_effective_zooms();
@@ -982,6 +989,7 @@ impl<'a> Cascade<'a> {
                     // TODO(emilio): we need to eagerly do this for line-height as well, probably.
                     self.recompute_font_size_for_zoom_change(&mut context.builder);
                 }
+                context.sync_snapshot();
             },
             XLang => {
                 #[cfg(feature = "gecko")]
@@ -1005,10 +1013,12 @@ impl<'a> Cascade<'a> {
                 }
                 #[cfg(feature = "gecko")]
                 self.constrain_font_size_if_needed(&mut context.builder);
+                context.sync_snapshot();
             },
             XTextScale => {
                 #[cfg(feature = "gecko")]
                 self.unzoom_fonts_if_needed(&mut context.builder);
+                context.sync_snapshot();
             },
             MozMinFontSizeRatio => {
                 #[cfg(feature = "gecko")]
@@ -1017,6 +1027,7 @@ impl<'a> Cascade<'a> {
             ColorScheme => {
                 context.builder.color_scheme =
                     context.builder.get_inherited_ui().color_scheme_bits();
+                context.sync_snapshot();
             },
             MozDefaultAppearance | MathDepth | FontWeight | FontWidth | FontStyle
             | FontSizeAdjust | ForcedColorAdjust | LineHeight => {},
@@ -1328,6 +1339,7 @@ impl<'a> Cascade<'a> {
         if let CascadeReparenting::PositionTry { .. } = self.cascade_reparenting {
             context.builder.copy_inherited_longhands_from(style);
             context.builder.reset_position_try_properties();
+            context.sync_snapshot();
         }
 
         // We're using the styles from another element or a base style, and we'll skip applying the
@@ -1452,7 +1464,8 @@ impl<'a> Cascade<'a> {
                 specified::FontSizeKeyword::None => return,
                 _ => {
                     context.for_non_inherited_property = false;
-                    specified::FontSize::Keyword(info).to_computed_value(context)
+                    specified::FontSize::Keyword(info)
+                        .to_computed_value(&context.as_value_context())
                 },
             };
 
@@ -1465,6 +1478,7 @@ impl<'a> Cascade<'a> {
         };
 
         context.builder.mutate_font().set_font_size(new_size);
+        context.sync_snapshot();
     }
 
     /// Some properties, plus setting font-size itself, may make us go out of
@@ -1833,7 +1847,7 @@ impl<'a> Cascade<'a> {
                     .insert_var(registration, name, value);
             },
             CustomDeclarationValue::Parsed(parsed_value) => {
-                let value = parsed_value.to_computed_value(context);
+                let value = parsed_value.to_computed_value(&context.as_value_context());
                 context
                     .builder
                     .substitution_functions

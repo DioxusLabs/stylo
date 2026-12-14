@@ -12,7 +12,7 @@ use crate::derives::*;
 use crate::parser::{Parse, ParserContext};
 use crate::values::computed::basic_shape::InsetRect as ComputedInsetRect;
 use crate::values::computed::{
-    Context, LengthPercentage as ComputedLengthPercentage, ToComputedValue,
+    ValueContext, LengthPercentage as ComputedLengthPercentage, ToComputedValue,
 };
 use crate::values::generics::basic_shape as generic;
 use crate::values::generics::basic_shape::{Path, PolygonCoord};
@@ -640,7 +640,7 @@ impl ToComputedValue for BasicShapeRect {
     type ComputedValue = ComputedInsetRect;
 
     #[inline]
-    fn to_computed_value(&self, context: &Context) -> Self::ComputedValue {
+    fn to_computed_value(&self, context: &ValueContext) -> Self::ComputedValue {
         use crate::values::computed::LengthPercentage;
         use crate::values::computed::LengthPercentageOrAuto;
         use style_traits::values::specified::AllowedNumericType;
@@ -978,7 +978,7 @@ impl generic::AxisEndPoint<AxisPosition, LengthPercentage> {
 impl ToComputedValue for generic::AxisPosition<LengthPercentage> {
     type ComputedValue = ComputedLengthPercentage;
 
-    fn to_computed_value(&self, context: &Context) -> Self::ComputedValue {
+    fn to_computed_value(&self, context: &ValueContext) -> Self::ComputedValue {
         match self {
             Self::LengthPercent(lp) => lp.to_computed_value(context),
             Self::Keyword(word) => {

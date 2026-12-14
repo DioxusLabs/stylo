@@ -8,7 +8,7 @@ use crate::derives::*;
 use crate::parser::{Parse, ParserContext};
 use crate::typed_om::{NumericBaseType, ToTyped, TypedValue};
 use crate::values::computed::transform::DirectionVector;
-use crate::values::computed::{Context, ToComputedValue};
+use crate::values::computed::{ValueContext, ToComputedValue};
 use crate::values::generics::Optional;
 use crate::values::generics::transform::IsParallelTo;
 use crate::values::generics::{GreaterThanOrEqualToOne, NonNegative};
@@ -144,7 +144,7 @@ impl ToCss for NoCalcNumber {
 impl ToComputedValue for NoCalcNumber {
     type ComputedValue = CSSFloat;
 
-    fn to_computed_value(&self, _: &Context) -> Self::ComputedValue {
+    fn to_computed_value(&self, _: &ValueContext) -> Self::ComputedValue {
         self.get()
     }
 
@@ -294,7 +294,7 @@ impl ToComputedValue for Number {
     type ComputedValue = CSSFloat;
 
     #[inline]
-    fn to_computed_value(&self, context: &Context) -> CSSFloat {
+    fn to_computed_value(&self, context: &ValueContext) -> CSSFloat {
         match self.0.unpack() {
             Unpacked::Inline((), n) => NoCalcNumber(n).to_computed_value(context),
             Unpacked::Boxed(calc) => {
@@ -567,7 +567,7 @@ impl ToComputedValue for Integer {
     type ComputedValue = i32;
 
     #[inline]
-    fn to_computed_value(&self, context: &Context) -> i32 {
+    fn to_computed_value(&self, context: &ValueContext) -> i32 {
         match self.0.unpack() {
             Unpacked::Inline((), i) => i,
             Unpacked::Boxed(calc) => {

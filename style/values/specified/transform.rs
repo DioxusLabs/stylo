@@ -7,7 +7,7 @@
 use crate::Zero;
 use crate::derives::*;
 use crate::parser::{Parse, ParserContext};
-use crate::values::computed::{Context, LengthPercentage as ComputedLengthPercentage};
+use crate::values::computed::{ValueContext, LengthPercentage as ComputedLengthPercentage};
 use crate::values::computed::{Percentage as ComputedPercentage, ToComputedValue};
 use crate::values::generics::transform as generic;
 use crate::values::generics::transform::{Matrix, Matrix3D, ToFloat};
@@ -414,7 +414,7 @@ where
 {
     type ComputedValue = ComputedLengthPercentage;
 
-    fn to_computed_value(&self, context: &Context) -> Self::ComputedValue {
+    fn to_computed_value(&self, context: &ValueContext) -> Self::ComputedValue {
         match *self {
             OriginComponent::Center => {
                 ComputedLengthPercentage::new_percent(ComputedPercentage(0.5))
@@ -542,7 +542,7 @@ impl Parse for ScaleFactor {
 impl ToComputedValue for ScaleFactor {
     type ComputedValue = <Number as ToComputedValue>::ComputedValue;
 
-    fn to_computed_value(&self, context: &Context) -> Self::ComputedValue {
+    fn to_computed_value(&self, context: &ValueContext) -> Self::ComputedValue {
         self.0.to_computed_value(context).value()
     }
 

@@ -9,7 +9,7 @@ use crate::derives::*;
 use crate::parser::{Parse, ParserContext};
 use crate::typed_om::{ToTyped, TypedValue};
 use crate::values::computed::border::BorderSideWidth as ComputedBorderSideWidth;
-use crate::values::computed::{Context, ToComputedValue};
+use crate::values::computed::{ValueContext, ToComputedValue};
 use crate::values::generics::border::{
     GenericBorderCornerRadius, GenericBorderImageSideWidth, GenericBorderImageSlice,
     GenericBorderRadius, GenericBorderSpacing,
@@ -183,7 +183,7 @@ impl ToComputedValue for LineWidth {
     type ComputedValue = Au;
 
     #[inline]
-    fn to_computed_value(&self, context: &Context) -> Self::ComputedValue {
+    fn to_computed_value(&self, context: &ValueContext) -> Self::ComputedValue {
         match *self {
             // https://drafts.csswg.org/css-backgrounds-3/#line-width
             Self::Thin => Au::from_px(1),
@@ -232,7 +232,7 @@ impl Parse for BorderSideWidth {
 }
 
 // https://drafts.csswg.org/css-values-4/#snap-a-length-as-a-border-width
-fn snap_as_border_width(len: Au, context: &Context) -> Au {
+fn snap_as_border_width(len: Au, context: &ValueContext) -> Au {
     debug_assert!(len >= Au(0));
 
     // Round `width` down to the nearest device pixel, but any non-zero value that would round
@@ -241,7 +241,7 @@ fn snap_as_border_width(len: Au, context: &Context) -> Au {
         return len;
     }
 
-    let au_per_dev_px = context.device().app_units_per_device_pixel();
+    let au_per_dev_px = context.snapshot.app_units_per_device_pixel;
     std::cmp::max(Au(au_per_dev_px), Au(len.0 / au_per_dev_px * au_per_dev_px))
 }
 
@@ -249,7 +249,7 @@ impl ToComputedValue for BorderSideWidth {
     type ComputedValue = ComputedBorderSideWidth;
 
     #[inline]
-    fn to_computed_value(&self, context: &Context) -> Self::ComputedValue {
+    fn to_computed_value(&self, context: &ValueContext) -> Self::ComputedValue {
         ComputedBorderSideWidth(snap_as_border_width(
             self.0.to_computed_value(context),
             context,
@@ -272,11 +272,11 @@ impl ToComputedValue for BorderSideOffset {
     type ComputedValue = Au;
 
     #[inline]
-    fn to_computed_value(&self, context: &Context) -> Self::ComputedValue {
+    fn to_computed_value(&self, context: &ValueContext) -> Self::ComputedValue {
         let offset = Au::from_f32_px(self.0.to_computed_value(context).px());
         let should_snap = match crate::pref!("layout.css.outline-offset.snapping") {
             1 => true,
-            2 => context.device().chrome_rules_enabled_for_document(),
+            2 => context.snapshot.chrome_rules_enabled,
             _ => false,
         };
         if !should_snap {

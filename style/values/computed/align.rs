@@ -7,7 +7,7 @@
 //! https://drafts.csswg.org/css-align/
 
 use crate::derives::*;
-use crate::values::computed::{Context, ToComputedValue};
+use crate::values::computed::{ValueContext, ToComputedValue};
 use crate::values::specified;
 
 pub use super::specified::{ContentDistribution, ItemPlacement, SelfAlignment};
@@ -63,7 +63,7 @@ impl ToComputedValue for specified::JustifyItems {
     type ComputedValue = JustifyItems;
 
     /// <https://drafts.csswg.org/css-align/#valdef-justify-items-legacy>
-    fn to_computed_value(&self, _context: &Context) -> JustifyItems {
+    fn to_computed_value(&self, _context: &ValueContext) -> JustifyItems {
         use crate::values::specified::align;
         let specified = *self;
         let computed = if (self.0).0 != align::AlignFlags::LEGACY {

@@ -111,7 +111,7 @@ impl<ValueType: ColorComponentType> ColorComponent<ValueType> {
     /// intact, so the component can still be resolved later at use-value time.
     pub fn to_computed_value(
         &self,
-        context: Option<&computed::Context>,
+        context: Option<&computed::ValueContext>,
         origin_color: Option<&AbsoluteColor>,
     ) -> Result<Self, ()> {
         Ok(match self {
@@ -203,7 +203,7 @@ impl<ValueType: ToCss> ToCss for ColorComponent<ValueType> {
 impl<ValueType> ToAnimatedValue for ColorComponent<ValueType> {
     type AnimatedValue = Self;
 
-    fn to_animated_value(self, _context: &crate::values::animated::Context) -> Self::AnimatedValue {
+    fn to_animated_value(self, _context: &crate::values::animated::ValueContext) -> Self::AnimatedValue {
         self
     }
 

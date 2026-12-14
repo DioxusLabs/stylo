@@ -13,6 +13,7 @@ use crate::parser::{Parse, ParserContext};
 use crate::typed_om::{KeywordValue, ToTyped, TypedValue};
 use crate::values::computed::{
     Color as ComputedColor, Context, Percentage as ComputedPercentage, ToComputedValue,
+    ValueContext,
 };
 use crate::values::generics::Optional;
 use crate::values::generics::color::{
@@ -440,7 +441,7 @@ pub enum SystemColor {
 #[cfg(feature = "gecko")]
 impl SystemColor {
     #[inline]
-    fn compute(&self, cx: &Context) -> ComputedColor {
+    fn compute(&self, cx: &ValueContext) -> ComputedColor {
         use crate::gecko_bindings::bindings;
 
         let color = cx.device().system_nscolor(*self, cx.builder.color_scheme);
@@ -518,14 +519,14 @@ pub enum SystemColor {
 #[cfg(feature = "servo")]
 impl SystemColor {
     #[inline]
-    fn compute(&self, cx: &Context) -> ComputedColor {
+    fn compute(&self, cx: &ValueContext) -> ComputedColor {
         if cx.for_non_inherited_property {
             cx.rule_cache_conditions
                 .borrow_mut()
-                .set_color_scheme_dependency(cx.builder.color_scheme);
+                .set_color_scheme_dependency(cx.snapshot.color_scheme);
         }
 
-        ComputedColor::Absolute(cx.device().system_color(*self, cx.builder.color_scheme))
+        ComputedColor::Absolute(cx.host.system_color(*self, cx.snapshot.color_scheme))
     }
 }
 
@@ -631,7 +632,7 @@ impl Color {
         match device {
             Some(device) => {
                 Context::for_media_query_evaluation(device, device.quirks_mode(), |context| {
-                    specified.to_computed_color(Some(context))
+                    specified.to_computed_color(Some(&context.as_value_context()))
                 })
             },
             None => specified.to_computed_color(None),
@@ -679,7 +680,7 @@ impl Color {
     /// Returns whether this color is allowed in forced-colors mode.
     pub fn honored_in_forced_colors_mode(
         &self,
-        context: &Context,
+        context: &ValueContext,
         allow_transparent: bool,
     ) -> bool {
         match *self {
@@ -830,7 +831,7 @@ impl Color {
     ///
     /// If `context` is `None`, and the specified color requires data from
     /// the context to resolve, then `None` is returned.
-    pub fn to_computed_color(&self, context: Option<&Context>) -> Result<ComputedColor, ()> {
+    pub fn to_computed_color(&self, context: Option<&ValueContext>) -> Result<ComputedColor, ()> {
         macro_rules! adjust_absolute_color {
             ($color:expr) => {{
                 // Computed lightness values can not be NaN.
@@ -892,7 +893,7 @@ impl Color {
             },
             Color::System(system) => system.compute(context.ok_or(())?),
             Color::MozInheritFromBody => {
-                ComputedColor::Absolute(context.ok_or(())?.device().body_text_color())
+                ComputedColor::Absolute(context.ok_or(())?.host.body_text_color())
             },
         })
     }
@@ -901,7 +902,7 @@ impl Color {
 impl ToComputedValue for Color {
     type ComputedValue = ComputedColor;
 
-    fn to_computed_value(&self, context: &Context) -> ComputedColor {
+    fn to_computed_value(&self, context: &ValueContext) -> ComputedColor {
         self.to_computed_color(Some(context)).unwrap_or_else(|_| {
             debug_assert!(
                 false,
@@ -969,11 +970,11 @@ impl ToComputedValue for ColorPropertyValue {
     type ComputedValue = AbsoluteColor;
 
     #[inline]
-    fn to_computed_value(&self, context: &Context) -> Self::ComputedValue {
-        let current_color = context.builder.get_parent_inherited_text().get_color();
+    fn to_computed_value(&self, context: &ValueContext) -> Self::ComputedValue {
+        let current_color = context.snapshot.parent_color;
         self.0
             .to_computed_value(context)
-            .resolve_to_absolute(current_color)
+            .resolve_to_absolute(&current_color)
     }
 
     #[inline]

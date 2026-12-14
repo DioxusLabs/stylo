@@ -8,7 +8,7 @@ use crate::derives::*;
 use crate::parser::ParserContext;
 use crate::stylesheets::CorsMode;
 use crate::url::UrlInitiator;
-use crate::values::computed::{Context, ToComputedValue};
+use crate::values::computed::ToComputedValue;
 use servo_arc::Arc;
 use std::fmt::{self, Write};
 use std::ops::Deref;
@@ -180,7 +180,7 @@ impl ToComputedValue for SpecifiedUrl {
 
     // If we can't resolve the URL from the specified one, we fall back to the original
     // but still return it as a ComputedUrl::Invalid
-    fn to_computed_value(&self, _: &Context) -> Self::ComputedValue {
+    fn to_computed_value(&self, _: &crate::values::computed::ValueContext) -> Self::ComputedValue {
         match self.resolved {
             Some(ref url) => ComputedUrl::Valid(url.clone()),
             None => match self.original {

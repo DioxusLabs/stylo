@@ -10,7 +10,7 @@ use crate::parser::{Parse, ParserContext};
 use crate::typed_om::{NumericType, NumericValue, ToTyped, TypedValue, UnitValue};
 use crate::values::CSSFloat;
 use crate::values::computed::angle::Angle as ComputedAngle;
-use crate::values::computed::{Context, ToComputedValue};
+use crate::values::computed::{ValueContext, ToComputedValue};
 use crate::values::specified::calc::{CalcNode, CalcNumeric, Leaf, PercentageContext};
 use crate::values::tagged_numeric::{Extracted, NumericUnion, Unpacked};
 use cssparser::{Parser, Token, match_ignore_ascii_case};
@@ -274,7 +274,7 @@ impl ToComputedValue for Angle {
     type ComputedValue = ComputedAngle;
 
     #[inline]
-    fn to_computed_value(&self, context: &Context) -> Self::ComputedValue {
+    fn to_computed_value(&self, context: &ValueContext) -> Self::ComputedValue {
         let degrees = match self.0.unpack() {
             Unpacked::Inline(unit, value) => NoCalcAngle::new(unit, value).degrees(),
             Unpacked::Boxed(calc) => calc.resolve(context, |result| match result {

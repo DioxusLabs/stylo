@@ -12,7 +12,7 @@ use crate::typed_om::{ImageValue, KeywordValue, ToTyped, TypedValue};
 use crate::values::computed::percentage::Percentage;
 use crate::values::computed::position::Position;
 use crate::values::computed::url::ComputedUrl;
-use crate::values::computed::{Angle, Color, Context};
+use crate::values::computed::{Angle, Color, ValueContext};
 use crate::values::computed::{
     AngleOrPercentage, Length, LengthPercentage, NonNegativeLength, NonNegativeLengthPercentage,
     Resolution, ToComputedValue,
@@ -92,16 +92,16 @@ pub type ImageSet = generic::GenericImageSet<Image, Resolution>;
 impl ToComputedValue for specified::ImageSet {
     type ComputedValue = ImageSet;
 
-    fn to_computed_value(&self, context: &Context) -> Self::ComputedValue {
+    fn to_computed_value(&self, context: &ValueContext) -> Self::ComputedValue {
         let items = self.items.to_computed_value(context);
-        let dpr = context.device().device_pixel_ratio().get();
+        let dpr = context.snapshot.device_pixel_ratio;
 
         let mut supported_image = false;
         let mut selected_index = usize::MAX;
         let mut selected_resolution = 0.0;
 
         for (i, item) in items.iter().enumerate() {
-            if item.has_mime_type && !context.device().is_supported_mime_type(&item.mime_type) {
+            if item.has_mime_type && !context.host.is_supported_mime_type(&item.mime_type) {
                 // If the MIME type is not supported, we discard the ImageSetItem.
                 continue;
             }
@@ -202,7 +202,7 @@ impl generic::LineDirection for LineDirection {
 impl ToComputedValue for specified::LineDirection {
     type ComputedValue = LineDirection;
 
-    fn to_computed_value(&self, context: &Context) -> Self::ComputedValue {
+    fn to_computed_value(&self, context: &ValueContext) -> Self::ComputedValue {
         match *self {
             specified::LineDirection::Angle(ref angle) => {
                 LineDirection::Angle(angle.to_computed_value(context))
@@ -228,7 +228,7 @@ impl ToComputedValue for specified::LineDirection {
 impl ToComputedValue for specified::Image {
     type ComputedValue = Image;
 
-    fn to_computed_value(&self, context: &Context) -> Self::ComputedValue {
+    fn to_computed_value(&self, context: &ValueContext) -> Self::ComputedValue {
         match self {
             Self::None => Image::None,
             Self::Url(u) => Image::Url(u.to_computed_value(context)),

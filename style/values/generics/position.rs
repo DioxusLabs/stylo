@@ -26,7 +26,7 @@ use crate::values::generics::box_::PositionProperty;
 use crate::values::generics::length::GenericAnchorSizeFunction;
 use crate::values::generics::ratio::Ratio;
 
-use crate::values::computed::Context;
+use crate::values::computed::ValueContext;
 use crate::values::computed::ToComputedValue;
 
 /// Trait to check if the value of a potentially-tree-scoped type T
@@ -116,7 +116,7 @@ where
     T::ComputedValue: IsTreeScoped,
 {
     type ComputedValue = TreeScoped<T::ComputedValue>;
-    fn to_computed_value(&self, context: &Context) -> Self::ComputedValue {
+    fn to_computed_value(&self, context: &ValueContext) -> Self::ComputedValue {
         TreeScoped {
             value: self.value.to_computed_value(context),
             scope: if context.current_scope().is_tree() {

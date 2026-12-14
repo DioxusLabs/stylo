@@ -150,7 +150,7 @@ impl Leaf {
     /// symbolic so they can be resolved later.
     pub fn to_computed_value(
         &self,
-        context: Option<&computed::Context>,
+        context: Option<&computed::ValueContext>,
         origin_color: Option<&AbsoluteColor>,
     ) -> Result<Self, ()> {
         Ok(match self {
@@ -226,7 +226,7 @@ impl CalcNumeric {
     /// Resolves this calc expression given a computed context, applying clamping.
     pub fn resolve(
         &self,
-        context: &computed::Context,
+        context: &computed::ValueContext,
         leaf_to_f32: impl FnOnce(Result<Leaf, ()>) -> f32,
     ) -> f32 {
         let result = self
@@ -1451,7 +1451,7 @@ impl CalcNode {
     /// references against `origin_color` when provided.
     pub fn to_computed_value(
         &self,
-        context: Option<&computed::Context>,
+        context: Option<&computed::ValueContext>,
         origin_color: Option<&AbsoluteColor>,
     ) -> Result<Self, ()> {
         let mut failed = false;

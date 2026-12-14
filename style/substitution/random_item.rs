@@ -102,8 +102,9 @@ impl RandomItemFunction {
         random_key: &RandomKey,
         context: &SubstitutionReplacementContext,
     ) -> Option<&ArbitraryDeclarationValue> {
-        let random_base_value =
-            calc_clamp_random_base_value(random_key.to_computed_value(context.computed_context));
+        let random_base_value = calc_clamp_random_base_value(
+            random_key.to_computed_value(&context.computed_context.as_value_context()),
+        );
         let random_index =
             calc_random_integer(random_base_value, self.options.len() as f32) as usize;
         self.options.get(random_index)

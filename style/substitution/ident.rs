@@ -82,7 +82,12 @@ impl IdentFunction {
             match piece {
                 IdentArg::String(s) => result.push_str(s),
                 IdentArg::Integer(i) => {
-                    write!(result, "{}", i.to_computed_value(context.computed_context)).unwrap()
+                    write!(
+                        result,
+                        "{}",
+                        i.to_computed_value(&context.computed_context.as_value_context())
+                    )
+                    .unwrap()
                 },
                 #[cfg(feature = "gecko")]
                 IdentArg::Ident(i) => i.0.with_str(|i| result.push_str(i)),

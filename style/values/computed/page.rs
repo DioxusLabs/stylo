@@ -6,7 +6,7 @@
 
 use crate::derives::*;
 use crate::values::computed::length::NonNegativeLength;
-use crate::values::computed::{Context, ToComputedValue};
+use crate::values::computed::{ValueContext, ToComputedValue};
 use crate::values::generics;
 use crate::values::generics::size::Size2D;
 
@@ -37,7 +37,7 @@ pub enum PageSize {
 impl ToComputedValue for specified::PageSize {
     type ComputedValue = PageSize;
 
-    fn to_computed_value(&self, ctx: &Context) -> Self::ComputedValue {
+    fn to_computed_value(&self, ctx: &ValueContext) -> Self::ComputedValue {
         match self {
             Self::Size(s) => PageSize::Size(s.to_computed_value(ctx)),
             Self::PaperSize(p, PageSizeOrientation::Landscape) => PageSize::Size(Size2D {

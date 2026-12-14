@@ -8,7 +8,7 @@ use crate::derives::*;
 use crate::parser::{Parse, ParserContext};
 use crate::typed_om::{ToTyped, TypedValue};
 use crate::values::computed::percentage::Percentage as ComputedPercentage;
-use crate::values::computed::{Context, ToComputedValue};
+use crate::values::computed::{ValueContext, ToComputedValue};
 use crate::values::generics::{NonNegative, Optional};
 use crate::values::specified::calc::{CalcNode, CalcNumeric, CalcPercentageLeaf, Leaf};
 use crate::values::specified::{CalcLengthPercentage, LengthPercentage, NoCalcNumber, Number};
@@ -102,7 +102,7 @@ impl NoCalcPercentage {
 impl ToComputedValue for NoCalcPercentage {
     type ComputedValue = ComputedPercentage;
 
-    fn to_computed_value(&self, _: &Context) -> Self::ComputedValue {
+    fn to_computed_value(&self, _: &ValueContext) -> Self::ComputedValue {
         ComputedPercentage(normalize(self.get()))
     }
 
@@ -294,7 +294,7 @@ impl ToComputedValue for Percentage {
     type ComputedValue = ComputedPercentage;
 
     #[inline]
-    fn to_computed_value(&self, context: &Context) -> Self::ComputedValue {
+    fn to_computed_value(&self, context: &ValueContext) -> Self::ComputedValue {
         match self.0.unpack() {
             Unpacked::Inline((), p) => NoCalcPercentage(p).to_computed_value(context),
             Unpacked::Boxed(calc) => {

@@ -67,12 +67,13 @@ impl SourceSizeList {
                     .to_bool(/* unknown = */ false)
             });
 
+            let value_ctx = context.as_value_context();
             match matching_source_size {
-                Some(source_size) => source_size.value.to_computed_value(context),
+                Some(source_size) => source_size.value.to_computed_value(&value_ctx),
                 None => match self.value {
-                    Some(ref v) => v.to_computed_value(context),
+                    Some(ref v) => v.to_computed_value(&value_ctx),
                     None => Length::new(NoCalcLength::new(LengthUnit::Vw, 100.))
-                        .to_computed_value(context),
+                        .to_computed_value(&value_ctx),
                 },
             }
         })

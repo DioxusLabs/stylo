@@ -10,7 +10,7 @@
 use crate::Zero;
 use crate::logical_geometry::PhysicalSide;
 use crate::values::computed::{
-    Context, Integer, LengthPercentage, NonNegativeNumber, Percentage, ToComputedValue,
+    ValueContext, Integer, LengthPercentage, NonNegativeNumber, Percentage, ToComputedValue,
 };
 use crate::values::generics;
 #[cfg(feature = "gecko")]
@@ -232,7 +232,7 @@ fn inferred_to_inline(keyword: PositionAreaKeyword) -> PositionAreaKeyword {
 impl ToComputedValue for PositionArea {
     type ComputedValue = Self;
 
-    fn to_computed_value(&self, _context: &Context) -> Self {
+    fn to_computed_value(&self, _context: &ValueContext) -> Self {
         let mut computed = *self;
         let pair_type = self.get_type();
         if pair_type == PositionAreaType::Logical || pair_type == PositionAreaType::SelfLogical {

@@ -13,6 +13,7 @@ use crate::properties::{ComputedValues, PropertyId};
 use crate::values::CSSFloat;
 use crate::values::computed::url::ComputedUrl;
 use crate::values::computed::{Angle, Image, Length};
+pub use crate::values::context::AnimatedValueContext as ValueContext;
 use crate::values::generics::{ClampToNonNegative, NonNegative};
 use crate::values::specified::SVGPathData;
 use app_units::Au;
@@ -138,6 +139,17 @@ pub struct Context<'a> {
     pub style: &'a ComputedValues,
 }
 
+impl<'a> Context<'a> {
+    /// Produces the concrete 8-byte snapshot for `ToAnimatedValue`.
+    #[inline]
+    pub fn as_value_context(&self) -> ValueContext {
+        ValueContext {
+            effective_zoom: self.style.effective_zoom,
+            font_size: self.style.get_font().slow_clone_font_size().computed_size(),
+        }
+    }
+}
+
 /// Conversion between computed values and intermediate values for animations.
 ///
 /// Notably, colors are represented as four floats during animations.
@@ -148,7 +160,7 @@ pub trait ToAnimatedValue {
     type AnimatedValue;
 
     /// Converts this value to an animated value.
-    fn to_animated_value(self, context: &Context) -> Self::AnimatedValue;
+    fn to_animated_value(self, context: &ValueContext) -> Self::AnimatedValue;
 
     /// Converts back an animated value into a computed value.
     fn from_animated_value(animated: Self::AnimatedValue) -> Self;
@@ -237,7 +249,7 @@ impl<T: ToAnimatedValue + ClampToNonNegative> ToAnimatedValue for NonNegative<T>
     type AnimatedValue = NonNegative<<T as ToAnimatedValue>::AnimatedValue>;
 
     #[inline]
-    fn to_animated_value(self, cx: &crate::values::animated::Context) -> Self::AnimatedValue {
+    fn to_animated_value(self, cx: &crate::values::animated::ValueContext) -> Self::AnimatedValue {
         NonNegative(self.0.to_animated_value(cx))
     }
 
@@ -251,7 +263,7 @@ impl ToAnimatedValue for Au {
     type AnimatedValue = Length;
 
     #[inline]
-    fn to_animated_value(self, context: &Context) -> Self::AnimatedValue {
+    fn to_animated_value(self, context: &ValueContext) -> Self::AnimatedValue {
         Length::new(self.to_f32_px()).to_animated_value(context)
     }
 
@@ -275,7 +287,7 @@ where
     type AnimatedValue = Option<<T as ToAnimatedValue>::AnimatedValue>;
 
     #[inline]
-    fn to_animated_value(self, context: &Context) -> Self::AnimatedValue {
+    fn to_animated_value(self, context: &ValueContext) -> Self::AnimatedValue {
         self.map(|v| T::to_animated_value(v, context))
     }
 
@@ -292,7 +304,7 @@ where
     type AnimatedValue = Vec<<T as ToAnimatedValue>::AnimatedValue>;
 
     #[inline]
-    fn to_animated_value(self, context: &Context) -> Self::AnimatedValue {
+    fn to_animated_value(self, context: &ValueContext) -> Self::AnimatedValue {
         self.into_iter()
             .map(|v| v.to_animated_value(context))
             .collect()
@@ -311,7 +323,7 @@ where
     type AnimatedValue = thin_vec::ThinVec<<T as ToAnimatedValue>::AnimatedValue>;
 
     #[inline]
-    fn to_animated_value(self, context: &Context) -> Self::AnimatedValue {
+    fn to_animated_value(self, context: &ValueContext) -> Self::AnimatedValue {
         self.into_iter()
             .map(|v| v.to_animated_value(context))
             .collect()
@@ -330,7 +342,7 @@ where
     type AnimatedValue = Box<<T as ToAnimatedValue>::AnimatedValue>;
 
     #[inline]
-    fn to_animated_value(self, context: &Context) -> Self::AnimatedValue {
+    fn to_animated_value(self, context: &ValueContext) -> Self::AnimatedValue {
         Box::new((*self).to_animated_value(context))
     }
 
@@ -347,7 +359,7 @@ where
     type AnimatedValue = Box<[<T as ToAnimatedValue>::AnimatedValue]>;
 
     #[inline]
-    fn to_animated_value(self, context: &Context) -> Self::AnimatedValue {
+    fn to_animated_value(self, context: &ValueContext) -> Self::AnimatedValue {
         self.into_vec()
             .into_iter()
             .map(|v| v.to_animated_value(context))
@@ -371,7 +383,7 @@ where
     type AnimatedValue = crate::OwnedSlice<<T as ToAnimatedValue>::AnimatedValue>;
 
     #[inline]
-    fn to_animated_value(self, context: &Context) -> Self::AnimatedValue {
+    fn to_animated_value(self, context: &ValueContext) -> Self::AnimatedValue {
         self.into_box().to_animated_value(context).into()
     }
 
@@ -388,7 +400,7 @@ where
     type AnimatedValue = SmallVec<[T::AnimatedValue; 1]>;
 
     #[inline]
-    fn to_animated_value(self, context: &Context) -> Self::AnimatedValue {
+    fn to_animated_value(self, context: &ValueContext) -> Self::AnimatedValue {
         self.into_iter()
             .map(|v| v.to_animated_value(context))
             .collect()
@@ -406,7 +418,7 @@ macro_rules! trivial_to_animated_value {
             type AnimatedValue = Self;
 
             #[inline]
-            fn to_animated_value(self, _: &Context) -> Self {
+            fn to_animated_value(self, _: &ValueContext) -> Self {
                 self
             }
 

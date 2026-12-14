@@ -8,14 +8,14 @@
 //! being non-zero if it is a non-calc value. See `tagged_numeric` for the
 //! shared implementation details.
 
-use super::{Context, Length, Percentage, ToComputedValue, position::AnchorSide};
+use super::{ValueContext, Length, Percentage, ToComputedValue, position::AnchorSide};
 use crate::derives::*;
 #[cfg(feature = "gecko")]
 use crate::gecko_bindings::structs::{AnchorPosOffsetResolutionParams, GeckoFontMetrics};
 use crate::logical_geometry::{PhysicalAxis, PhysicalSide};
 use crate::typed_om::{NumericBaseType, ToTyped, TypedValue};
 use crate::values::animated::{
-    Animate, Context as AnimatedContext, Procedure, ToAnimatedValue, ToAnimatedZero,
+    Animate, ValueContext as AnimatedContext, Procedure, ToAnimatedValue, ToAnimatedZero,
 };
 use crate::values::computed::position::TryTacticAdjustment;
 use crate::values::distance::{ComputeSquaredDistance, SquaredDistance};
@@ -25,7 +25,7 @@ use crate::values::generics::calc::GenericAnchorFunctionFallback;
 use crate::values::generics::length::AnchorResolutionResult;
 use crate::values::generics::position::GenericAnchorSide;
 use crate::values::generics::{ClampToNonNegative, NonNegative, calc};
-use crate::values::resolved::{Context as ResolvedContext, ToResolvedValue};
+use crate::values::resolved::{ValueContext as ResolvedContext, ToResolvedValue};
 use crate::values::specified::length::{EqualsPercentage, FontBaseSize, LineHeightBase};
 use crate::values::specified::number::NoCalcNumber;
 use crate::values::specified::percentage::NoCalcPercentage;
@@ -66,7 +66,7 @@ impl ToAnimatedValue for LengthPercentage {
     type AnimatedValue = Self;
 
     fn to_animated_value(self, context: &AnimatedContext) -> Self::AnimatedValue {
-        if context.style.effective_zoom.is_one() {
+        if context.effective_zoom.is_one() {
             return self;
         }
         self.map_lengths(|l| l.to_animated_value(context))
@@ -82,7 +82,7 @@ impl ToResolvedValue for LengthPercentage {
     type ResolvedValue = Self;
 
     fn to_resolved_value(self, context: &ResolvedContext) -> Self::ResolvedValue {
-        if context.style.effective_zoom.is_one() {
+        if context.effective_zoom.is_one() {
             return self;
         }
         self.map_lengths(|l| l.to_resolved_value(context))
@@ -460,7 +460,7 @@ impl Clone for LengthPercentage {
 impl ToComputedValue for specified::LengthPercentage {
     type ComputedValue = LengthPercentage;
 
-    fn to_computed_value(&self, context: &Context) -> LengthPercentage {
+    fn to_computed_value(&self, context: &ValueContext) -> LengthPercentage {
         match *self {
             specified::LengthPercentage::Length(ref value) => {
                 LengthPercentage::new_length(value.to_computed_value(context))
@@ -808,7 +808,7 @@ impl specified::CalcLengthPercentage {
     /// Compute the value, zooming any absolute units by the zoom function.
     fn to_computed_value_with_zoom<F>(
         &self,
-        context: &Context,
+        context: &ValueContext,
         zoom_fn: F,
         base_size: FontBaseSize,
         line_height_base: LineHeightBase,
@@ -852,7 +852,7 @@ impl specified::CalcLengthPercentage {
     /// Compute font-size or line-height taking into account text-zoom if necessary.
     pub fn to_computed_value_zoomed(
         &self,
-        context: &Context,
+        context: &ValueContext,
         base_size: FontBaseSize,
         line_height_base: LineHeightBase,
     ) -> LengthPercentage {
@@ -929,7 +929,7 @@ impl specified::CalcLengthPercentage {
     }
 
     /// Compute the calc using the current font-size and line-height. (and without text-zoom).
-    pub fn to_computed_value(&self, context: &Context) -> LengthPercentage {
+    pub fn to_computed_value(&self, context: &ValueContext) -> LengthPercentage {
         self.to_computed_value_with_zoom(
             context,
             |abs| abs,

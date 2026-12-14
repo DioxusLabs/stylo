@@ -4,7 +4,7 @@
 
 //! Resolved animation values.
 
-use super::{Context, ToResolvedValue};
+use super::{ToResolvedValue, ValueContext};
 
 use crate::values::computed::AnimationDuration;
 use crate::values::computed::time::Time;
@@ -12,14 +12,14 @@ use crate::values::computed::time::Time;
 impl ToResolvedValue for AnimationDuration {
     type ResolvedValue = Self;
 
-    fn to_resolved_value(self, context: &Context) -> Self::ResolvedValue {
+    fn to_resolved_value(self, context: &ValueContext) -> Self::ResolvedValue {
         match self {
             // For backwards-compatibility with Level 1, when the computed value of
             // animation-timeline is auto (i.e. only one list value, and that value being auto),
             // the resolved value of auto for animation-duration is 0s whenever its used value
             // would also be 0s.
             // https://drafts.csswg.org/css-animations-2/#animation-duration
-            Self::Auto if context.style.get_ui().has_initial_animation_timeline() => {
+            Self::Auto if context.has_initial_animation_timeline() => {
                 Self::Time(Time::from_seconds(0.0f32))
             },
             _ => self,

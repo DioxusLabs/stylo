@@ -4,7 +4,7 @@
 
 //! Resolved values for counter properties
 
-use super::{Context, ToResolvedValue};
+use super::{ToResolvedValue, ValueContext};
 use crate::values::computed;
 #[cfg(feature = "gecko")]
 use selectors::parser::PseudoElement;
@@ -23,11 +23,9 @@ impl ToResolvedValue for computed::Content {
     type ResolvedValue = Self;
 
     #[inline]
-    fn to_resolved_value(self, context: &Context) -> Self {
-        let (is_before_or_after, is_marker) = match context.style.pseudo() {
-            Some(ref pseudo) => (pseudo.is_before_or_after(), pseudo.is_marker()),
-            None => (false, false),
-        };
+    fn to_resolved_value(self, context: &ValueContext) -> Self {
+        let is_before_or_after = context.is_before_or_after_pseudo;
+        let is_marker = context.is_marker_pseudo;
         match self {
             Self::Normal if is_before_or_after => Self::None,
             // For now, make `content: none` resolve to `normal` for pseudos

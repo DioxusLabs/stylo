@@ -337,7 +337,7 @@ impl SpecifiedValue {
             return Err(());
         };
 
-        Ok(value.to_computed_value(context))
+        Ok(value.to_computed_value(&context.as_value_context()))
     }
 
     /// Parse and validate a registered custom property value according to its syntax descriptor,
@@ -706,7 +706,9 @@ impl CustomAnimatedValue {
                     .unwrap_or_else(|_| ComputedValue::universal(Arc::clone(value)))
                 }
             }),
-            properties::CustomDeclarationValue::Parsed(ref v) => Some(v.to_computed_value(context)),
+            properties::CustomDeclarationValue::Parsed(ref v) => {
+                Some(v.to_computed_value(&context.as_value_context()))
+            },
             properties::CustomDeclarationValue::CSSWideKeyword(keyword) => {
                 let stylist = context.builder.stylist.unwrap();
                 let registration = stylist.get_custom_property_registration(&declaration.name);

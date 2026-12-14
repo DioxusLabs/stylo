@@ -7,7 +7,7 @@
 use crate::derives::*;
 use crate::values::animated::ToAnimatedValue;
 use crate::values::computed::length::{LengthPercentage, NonNegativeLength};
-use crate::values::computed::{Context, Integer, Number, ToComputedValue};
+use crate::values::computed::{ValueContext, Integer, Number, ToComputedValue};
 use crate::values::generics::GreaterThanOrEqualToOne;
 use crate::values::generics::box_::{
     GenericBaselineShift, GenericContainIntrinsicSize, GenericLineClamp, GenericOverflowClipMargin,
@@ -85,14 +85,14 @@ impl ToComputedValue for specified::Resize {
     type ComputedValue = Resize;
 
     #[inline]
-    fn to_computed_value(&self, context: &Context) -> Resize {
-        let is_vertical = context.style().writing_mode.is_vertical();
+    fn to_computed_value(&self, context: &ValueContext) -> Resize {
+        let is_vertical = context.snapshot.writing_mode.is_vertical();
         match self {
             specified::Resize::Inline => {
                 context
                     .rule_cache_conditions
                     .borrow_mut()
-                    .set_writing_mode_dependency(context.builder.writing_mode);
+                    .set_writing_mode_dependency(context.snapshot.writing_mode);
                 if is_vertical {
                     Resize::Vertical
                 } else {
@@ -103,7 +103,7 @@ impl ToComputedValue for specified::Resize {
                 context
                     .rule_cache_conditions
                     .borrow_mut()
-                    .set_writing_mode_dependency(context.builder.writing_mode);
+                    .set_writing_mode_dependency(context.snapshot.writing_mode);
                 if is_vertical {
                     Resize::Horizontal
                 } else {
@@ -149,7 +149,7 @@ impl ToComputedValue for specified::Zoom {
     type ComputedValue = Zoom;
 
     #[inline]
-    fn to_computed_value(&self, context: &Context) -> Self::ComputedValue {
+    fn to_computed_value(&self, context: &ValueContext) -> Self::ComputedValue {
         let c = match *self {
             Self::Normal => return Zoom::ONE,
             Self::Document => return Zoom::DOCUMENT,
@@ -189,7 +189,7 @@ impl ToAnimatedValue for Zoom {
     type AnimatedValue = Number;
 
     #[inline]
-    fn to_animated_value(self, _: &crate::values::animated::Context) -> Self::AnimatedValue {
+    fn to_animated_value(self, _: &crate::values::animated::ValueContext) -> Self::AnimatedValue {
         self.value()
     }
 

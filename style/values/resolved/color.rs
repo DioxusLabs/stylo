@@ -4,7 +4,7 @@
 
 //! Resolved color values.
 
-use super::{Context, ToResolvedValue};
+use super::{ToResolvedValue, ValueContext};
 
 use crate::properties::{PropertyId, ShorthandId};
 use crate::values::computed::color as computed;
@@ -15,13 +15,13 @@ impl ToResolvedValue for computed::Color {
     type ResolvedValue = Self;
 
     #[inline]
-    fn to_resolved_value(self, context: &Context) -> Self::ResolvedValue {
-        if context.for_property == PropertyId::NonCustom(ShorthandId::TextDecoration.into())
+    fn to_resolved_value(self, context: &ValueContext) -> Self::ResolvedValue {
+        if *context.for_property == PropertyId::NonCustom(ShorthandId::TextDecoration.into())
             && matches!(self, Self::CurrentColor)
         {
             return self;
         }
-        generics::Color::Absolute(context.style.resolve_color(&self))
+        generics::Color::Absolute(self.resolve_to_absolute(context.current_color()))
     }
 
     #[inline]
@@ -36,7 +36,7 @@ impl ToResolvedValue for computed::CaretColor {
     type ResolvedValue = computed::Color;
 
     #[inline]
-    fn to_resolved_value(self, context: &Context) -> Self::ResolvedValue {
+    fn to_resolved_value(self, context: &ValueContext) -> Self::ResolvedValue {
         let color = match self.0 {
             generics::ColorOrAuto::Color(color) => color,
             generics::ColorOrAuto::Auto => generics::Color::currentcolor(),

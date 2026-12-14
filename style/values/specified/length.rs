@@ -15,7 +15,7 @@ use crate::gecko_bindings::structs::GeckoFontMetrics;
 use crate::parser::{Parse, ParserContext};
 use crate::typed_om::{NumericType, NumericValue, ToTyped, TypedValue, UnitValue};
 use crate::values::CSSFloat;
-use crate::values::computed::{self, CSSPixelLength, Context, FontSize};
+use crate::values::computed::{self, CSSPixelLength, ValueContext};
 use crate::values::generics::NonNegative;
 use crate::values::generics::length as generics;
 use crate::values::generics::length::{
@@ -395,15 +395,15 @@ pub enum LineHeightBase {
 
 impl FontBaseSize {
     /// Calculate the actual size for a given context
-    pub fn resolve(&self, context: &Context) -> computed::FontSize {
-        let style = context.style();
+    #[inline]
+    pub fn resolve(&self, context: &ValueContext) -> crate::values::context::FontSizeMetrics {
         match *self {
-            Self::CurrentStyle => style.get_font().slow_clone_font_size(),
+            Self::CurrentStyle => context.snapshot.current_font_size,
             Self::InheritedStyle => {
                 // If we're using the size from our inherited style, we still need to apply our
                 // own zoom.
-                let zoom = style.effective_zoom_for_inheritance;
-                style.get_parent_font().slow_clone_font_size().zoom(zoom)
+                let zoom = context.snapshot.effective_zoom_for_inheritance;
+                context.snapshot.parent_font_size.zoom(zoom)
             },
         }
     }
@@ -667,7 +667,7 @@ impl NoCalcLength {
     /// be called on a font-relative unit.
     fn font_relative_to_computed_value(
         &self,
-        context: &Context,
+        context: &ValueContext,
         base_size: FontBaseSize,
         line_height_base: LineHeightBase,
     ) -> computed::Length {
@@ -678,12 +678,14 @@ impl NoCalcLength {
 
     fn reference_font_size_and_length(
         &self,
-        context: &Context,
+        context: &ValueContext,
         base_size: FontBaseSize,
         line_height_base: LineHeightBase,
     ) -> (computed::Length, CSSFloat) {
+        use crate::values::context::{FontSizeMetrics, RootFontMetricUnit};
+
         fn query_font_metrics(
-            context: &Context,
+            context: &ValueContext,
             base_size: FontBaseSize,
             orientation: FontMetricsOrientation,
             flags: QueryFontMetricsFlags,
@@ -692,9 +694,9 @@ impl NoCalcLength {
         }
 
         fn ex_size(
-            context: &Context,
+            context: &ValueContext,
             base_size: FontBaseSize,
-            reference_font_size: &FontSize,
+            reference_font_size: &FontSizeMetrics,
         ) -> computed::Length {
             let metrics = query_font_metrics(
                 context,
@@ -706,9 +708,9 @@ impl NoCalcLength {
         }
 
         fn ch_size(
-            context: &Context,
+            context: &ValueContext,
             base_size: FontBaseSize,
-            reference_font_size: &FontSize,
+            reference_font_size: &FontSizeMetrics,
         ) -> computed::Length {
             let metrics = query_font_metrics(
                 context,
@@ -718,11 +720,11 @@ impl NoCalcLength {
             );
             metrics.zero_advance_measure_or_default(
                 reference_font_size.used_size(),
-                context.style().writing_mode.is_upright(),
+                context.snapshot.writing_mode.is_upright(),
             )
         }
 
-        fn cap_size(context: &Context, base_size: FontBaseSize) -> computed::Length {
+        fn cap_size(context: &ValueContext, base_size: FontBaseSize) -> computed::Length {
             let metrics = query_font_metrics(
                 context,
                 base_size,
@@ -733,9 +735,9 @@ impl NoCalcLength {
         }
 
         fn ic_size(
-            context: &Context,
+            context: &ValueContext,
             base_size: FontBaseSize,
-            reference_font_size: &FontSize,
+            reference_font_size: &FontSizeMetrics,
         ) -> computed::Length {
             let metrics = query_font_metrics(
                 context,
@@ -746,9 +748,7 @@ impl NoCalcLength {
             metrics.ic_width_or_default(reference_font_size.used_size())
         }
 
-        context
-            .builder
-            .add_flags(ComputedValueFlags::USES_FONT_OR_WM_RELATIVE_UNITS);
+        context.add_flags(ComputedValueFlags::USES_FONT_OR_WM_RELATIVE_UNITS);
 
         let reference_font_size = base_size.resolve(context);
         let length = self.value;
@@ -765,20 +765,9 @@ impl NoCalcLength {
             },
             LengthUnit::Lh => {
                 let reference_size = if context.in_media_query {
-                    context
-                        .device()
-                        .calc_line_height(
-                            context.default_style().get_font(),
-                            context.style().writing_mode,
-                            None,
-                        )
-                        .0
+                    context.host.calc_line_height(line_height_base, true).0
                 } else {
-                    let line_height = context.builder.calc_line_height(
-                        context.device(),
-                        line_height_base,
-                        context.style().writing_mode,
-                    );
+                    let line_height = context.host.calc_line_height(line_height_base, false);
                     if context.for_non_inherited_property
                         && line_height_base == LineHeightBase::CurrentStyle
                     {
@@ -796,83 +785,69 @@ impl NoCalcLength {
             LengthUnit::Cap => (cap_size(context, base_size), length),
             LengthUnit::Ic => (ic_size(context, base_size, &reference_font_size), length),
             LengthUnit::Rex => {
-                let reference_size = if context.builder.is_root_element || context.in_media_query {
+                let reference_size = if context.snapshot.is_root_element || context.in_media_query {
                     ex_size(context, base_size, &reference_font_size)
                 } else {
                     context
-                        .device()
-                        .root_font_metrics_ex()
-                        .zoom(context.builder.effective_zoom)
+                        .host
+                        .root_font_metric(RootFontMetricUnit::Ex)
+                        .zoom(context.snapshot.effective_zoom)
                 };
                 (reference_size, length)
             },
             LengthUnit::Rch => {
-                let reference_size = if context.builder.is_root_element || context.in_media_query {
+                let reference_size = if context.snapshot.is_root_element || context.in_media_query {
                     ch_size(context, base_size, &reference_font_size)
                 } else {
                     context
-                        .device()
-                        .root_font_metrics_ch()
-                        .zoom(context.builder.effective_zoom)
+                        .host
+                        .root_font_metric(RootFontMetricUnit::Ch)
+                        .zoom(context.snapshot.effective_zoom)
                 };
                 (reference_size, length)
             },
             LengthUnit::Rcap => {
-                let reference_size = if context.builder.is_root_element || context.in_media_query {
+                let reference_size = if context.snapshot.is_root_element || context.in_media_query {
                     cap_size(context, base_size)
                 } else {
                     context
-                        .device()
-                        .root_font_metrics_cap()
-                        .zoom(context.builder.effective_zoom)
+                        .host
+                        .root_font_metric(RootFontMetricUnit::Cap)
+                        .zoom(context.snapshot.effective_zoom)
                 };
                 (reference_size, length)
             },
             LengthUnit::Ric => {
-                let reference_size = if context.builder.is_root_element || context.in_media_query {
+                let reference_size = if context.snapshot.is_root_element || context.in_media_query {
                     ic_size(context, base_size, &reference_font_size)
                 } else {
                     context
-                        .device()
-                        .root_font_metrics_ic()
-                        .zoom(context.builder.effective_zoom)
+                        .host
+                        .root_font_metric(RootFontMetricUnit::Ic)
+                        .zoom(context.snapshot.effective_zoom)
                 };
                 (reference_size, length)
             },
             LengthUnit::Rem => {
-                let reference_size = if context.builder.is_root_element || context.in_media_query {
+                let reference_size = if context.snapshot.is_root_element || context.in_media_query {
                     reference_font_size.computed_size()
                 } else {
                     context
-                        .device()
-                        .root_font_size()
-                        .zoom(context.builder.effective_zoom)
+                        .snapshot
+                        .root_font_size
+                        .zoom(context.snapshot.effective_zoom)
                 };
                 (reference_size, length)
             },
             LengthUnit::Rlh => {
-                let reference_size = if context.builder.is_root_element {
-                    context
-                        .builder
-                        .calc_line_height(
-                            context.device(),
-                            line_height_base,
-                            context.style().writing_mode,
-                        )
-                        .0
+                let reference_size = if context.snapshot.is_root_element {
+                    context.host.calc_line_height(line_height_base, false).0
                 } else if context.in_media_query {
-                    context
-                        .device()
-                        .calc_line_height(
-                            context.default_style().get_font(),
-                            context.style().writing_mode,
-                            None,
-                        )
-                        .0
+                    context.host.calc_line_height(line_height_base, true).0
                 } else {
-                    context.device().root_line_height()
+                    context.host.root_font_metric(RootFontMetricUnit::Lh)
                 };
-                let reference_size = reference_size.zoom(context.builder.effective_zoom);
+                let reference_size = reference_size.zoom(context.snapshot.effective_zoom);
                 (reference_size, length)
             },
             _ => unreachable!("reference_font_size_and_length: not a font-relative unit"),
@@ -881,7 +856,7 @@ impl NoCalcLength {
 
     /// Compute the viewport-percentage length. Must only be called on a
     /// viewport-relative unit.
-    fn viewport_percentage_to_computed_value(&self, context: &Context) -> CSSPixelLength {
+    fn viewport_percentage_to_computed_value(&self, context: &ValueContext) -> CSSPixelLength {
         let (variant, unit) = match self.unit {
             LengthUnit::Vw => (ViewportVariant::UADefault, ViewportUnit::Vw),
             LengthUnit::Svw => (ViewportVariant::Small, ViewportUnit::Vw),
@@ -919,21 +894,19 @@ impl NoCalcLength {
             ViewportUnit::Vmin => cmp::min(size.width, size.height),
             ViewportUnit::Vmax => cmp::max(size.width, size.height),
             ViewportUnit::Vi | ViewportUnit::Vb => {
-                context
-                    .builder
-                    .add_flags(ComputedValueFlags::USES_FONT_OR_WM_RELATIVE_UNITS);
+                context.add_flags(ComputedValueFlags::USES_FONT_OR_WM_RELATIVE_UNITS);
                 context
                     .rule_cache_conditions
                     .borrow_mut()
-                    .set_writing_mode_dependency(context.builder.writing_mode);
-                if (unit == ViewportUnit::Vb) == context.style().writing_mode.is_vertical() {
+                    .set_writing_mode_dependency(context.snapshot.writing_mode);
+                if (unit == ViewportUnit::Vb) == context.snapshot.writing_mode.is_vertical() {
                     size.width
                 } else {
                     size.height
                 }
             },
         };
-        let length = context.builder.effective_zoom.zoom(length.0 as f32);
+        let length = context.snapshot.effective_zoom.zoom(length.0 as f32);
 
         let trunc_scaled =
             ((length as f64 * factor as f64 / 100.).trunc() / AU_PER_PX as f64) as f32;
@@ -942,13 +915,11 @@ impl NoCalcLength {
 
     /// Compute the container-relative length. Must only be called on a
     /// container-relative unit.
-    fn container_relative_to_computed_value(&self, context: &Context) -> CSSPixelLength {
+    fn container_relative_to_computed_value(&self, context: &ValueContext) -> CSSPixelLength {
         if context.for_non_inherited_property {
             context.rule_cache_conditions.borrow_mut().set_uncacheable();
         }
-        context
-            .builder
-            .add_flags(ComputedValueFlags::USES_CONTAINER_UNITS);
+        context.add_flags(ComputedValueFlags::USES_CONTAINER_UNITS);
 
         let size = context.get_container_size_query();
         let factor = self.value;
@@ -975,13 +946,13 @@ impl NoCalcLength {
     /// Computes a length with a given font-relative base size.
     pub fn to_computed_value_with_base_size(
         &self,
-        context: &Context,
+        context: &ValueContext,
         base_size: FontBaseSize,
         line_height_base: LineHeightBase,
     ) -> CSSPixelLength {
         if let Some(px) = self.to_px_if_absolute() {
             return CSSPixelLength::new(px)
-                .zoom(context.builder.effective_zoom)
+                .zoom(context.snapshot.effective_zoom)
                 .finite();
         }
         let unit = self.length_unit();
@@ -1000,7 +971,7 @@ impl ToComputedValue for NoCalcLength {
     type ComputedValue = computed::Length;
 
     #[inline]
-    fn to_computed_value(&self, context: &Context) -> Self::ComputedValue {
+    fn to_computed_value(&self, context: &ValueContext) -> Self::ComputedValue {
         self.to_computed_value_with_base_size(
             context,
             FontBaseSize::CurrentStyle,
@@ -1235,7 +1206,7 @@ impl ToComputedValue for Length {
     type ComputedValue = computed::Length;
 
     #[inline]
-    fn to_computed_value(&self, context: &Context) -> Self::ComputedValue {
+    fn to_computed_value(&self, context: &ValueContext) -> Self::ComputedValue {
         match self.0.unpack() {
             Unpacked::Inline(unit, value) => {
                 NoCalcLength::new(unit, value).to_computed_value(context)

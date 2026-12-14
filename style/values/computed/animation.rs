@@ -7,7 +7,7 @@
 use crate::derives::*;
 use crate::typed_om::{KeywordValue, ToTyped, TypedValue};
 use crate::values::CSSFloat;
-use crate::values::computed::{Context, LengthPercentage, Time, ToComputedValue};
+use crate::values::computed::{ValueContext, LengthPercentage, Time, ToComputedValue};
 use crate::values::generics::animation as generics;
 use crate::values::specified::animation as specified;
 use std::fmt::{self, Write};
@@ -43,7 +43,7 @@ impl ToComputedValue for specified::AnimationIterationCount {
     type ComputedValue = AnimationIterationCount;
 
     #[inline]
-    fn to_computed_value(&self, context: &Context) -> Self::ComputedValue {
+    fn to_computed_value(&self, context: &ValueContext) -> Self::ComputedValue {
         AnimationIterationCount(match self {
             specified::AnimationIterationCount::Number(n) => n.to_computed_value(context).0,
             specified::AnimationIterationCount::Infinite => f32::INFINITY,

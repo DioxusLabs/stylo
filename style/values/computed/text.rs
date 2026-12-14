@@ -10,7 +10,7 @@ use crate::derives::*;
 use crate::gecko_bindings::bindings;
 use crate::typed_om::{KeywordValue, ToTyped, TypedValue};
 use crate::values::animated::text::TextDecorationInset as AnimatedTextDecorationInset;
-use crate::values::animated::{Context as AnimatedContext, ToAnimatedValue};
+use crate::values::animated::{ValueContext as AnimatedContext, ToAnimatedValue};
 use crate::values::computed::length::{CSSPixelLength, LengthPercentage};
 use crate::values::generics::NumberOrAuto;
 use crate::values::generics::text::{
@@ -47,12 +47,7 @@ impl ToAnimatedValue for TextDecorationInset {
     fn to_animated_value(self, context: &AnimatedContext) -> Self::AnimatedValue {
         match self {
             Self::Auto => {
-                let font_size_px = context
-                    .style
-                    .get_font()
-                    .slow_clone_font_size()
-                    .computed_size()
-                    .px();
+                let font_size_px = context.font_size.px();
                 #[cfg(feature = "gecko")]
                 let auto_length = unsafe { bindings::Gecko_CalcAutoDecorationInset(font_size_px) };
                 #[cfg(feature = "servo")]

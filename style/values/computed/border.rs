@@ -6,9 +6,9 @@
 
 use crate::Zero;
 use crate::derives::*;
-use crate::properties::{LogicalGroupId, LonghandId};
+use crate::properties::LogicalGroupId;
 use crate::typed_om::{ToTyped, TypedValue};
-use crate::values::animated::{Context as AnimatedContext, ToAnimatedValue};
+use crate::values::animated::{ValueContext as AnimatedContext, ToAnimatedValue};
 use crate::values::computed::length::{
     CSSPixelLength, NonNegativeLength, NonNegativeLengthPercentage,
 };
@@ -20,7 +20,7 @@ use crate::values::generics::border::{
 };
 use crate::values::generics::rect::Rect;
 use crate::values::generics::size::Size2D;
-use crate::values::resolved::{Context as ResolvedContext, ToResolvedValue};
+use crate::values::resolved::{ValueContext as ResolvedContext, ToResolvedValue};
 use app_units::Au;
 use thin_vec::ThinVec;
 
@@ -67,17 +67,7 @@ impl ToResolvedValue for BorderSideWidth {
             return resolved_length;
         }
         // Only for border widths, a style of none/hidden causes the resolved value to be zero.
-        let style = match context.current_longhand.unwrap() {
-            LonghandId::BorderTopWidth => *context.style.get_border_top_style(),
-            LonghandId::BorderRightWidth => *context.style.get_border_right_style(),
-            LonghandId::BorderBottomWidth => *context.style.get_border_bottom_style(),
-            LonghandId::BorderLeftWidth => *context.style.get_border_left_style(),
-            _ => {
-                debug_assert!(false, "Expected a physical longhand");
-                return resolved_length;
-            },
-        };
-        if style.none_or_hidden() {
+        if context.border_style_is_none_or_hidden(context.current_longhand.unwrap()) {
             return CSSPixelLength::new(0.0);
         }
         resolved_length

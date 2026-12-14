@@ -168,7 +168,7 @@ pub fn derive(input: DeriveInput) -> TokenStream {
 
              #[allow(unused_variables)]
              #[inline]
-             fn to_computed_value(&self, context: &crate::values::computed::Context) -> Self::ComputedValue {
+             fn to_computed_value(&self, context: &crate::values::computed::ValueContext) -> Self::ComputedValue {
                  #to_body
              }
         }

@@ -19,58 +19,7 @@ use servo_arc::Arc;
 use smallvec::SmallVec;
 use style_traits::dom::OpaqueNode;
 
-/// The conditions for caching and matching a style in the rule cache.
-#[derive(Clone, Debug, Default)]
-pub struct RuleCacheConditions {
-    uncacheable: bool,
-    font_size: Option<NonNegativeLength>,
-    line_height: Option<NonNegativeLength>,
-    writing_mode: Option<WritingMode>,
-    color_scheme: Option<ColorSchemeFlags>,
-    sibling_count_parent: Option<OpaqueNode>,
-}
-
-impl RuleCacheConditions {
-    /// Sets the style as depending in the font-size value.
-    pub fn set_font_size_dependency(&mut self, font_size: NonNegativeLength) {
-        debug_assert!(self.font_size.is_none_or(|f| f == font_size));
-        self.font_size = Some(font_size);
-    }
-
-    /// Sets the style as depending in the line-height value.
-    pub fn set_line_height_dependency(&mut self, line_height: NonNegativeLength) {
-        debug_assert!(self.line_height.is_none_or(|l| l == line_height));
-        self.line_height = Some(line_height);
-    }
-
-    /// Sets the style as depending in the color-scheme property value.
-    pub fn set_color_scheme_dependency(&mut self, color_scheme: ColorSchemeFlags) {
-        debug_assert!(self.color_scheme.is_none_or(|cs| cs == color_scheme));
-        self.color_scheme = Some(color_scheme);
-    }
-
-    /// Sets the style as depending on sharing a common parent, for `sibling-count()`.
-    pub fn set_sibling_count_parent_dependency(&mut self, parent: OpaqueNode) {
-        debug_assert!(self.sibling_count_parent.is_none_or(|n| n == parent));
-        self.sibling_count_parent = Some(parent);
-    }
-
-    /// Sets the style as uncacheable.
-    pub fn set_uncacheable(&mut self) {
-        self.uncacheable = true;
-    }
-
-    /// Sets the style as depending in the writing-mode value `writing_mode`.
-    pub fn set_writing_mode_dependency(&mut self, writing_mode: WritingMode) {
-        debug_assert!(self.writing_mode.is_none_or(|wm| wm == writing_mode));
-        self.writing_mode = Some(writing_mode);
-    }
-
-    /// Returns whether the current style's reset properties are cacheable.
-    fn cacheable(&self) -> bool {
-        !self.uncacheable
-    }
-}
+pub use crate::values::context::RuleCacheConditions;
 
 #[derive(Debug)]
 struct CachedConditions {

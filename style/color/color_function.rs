@@ -108,7 +108,7 @@ impl ColorFunction<SpecifiedColor> {
     /// computed and preserved so it can be resolved at use-value time.
     pub fn to_computed_color(
         &self,
-        context: Option<&computed::Context>,
+        context: Option<&computed::ValueContext>,
     ) -> Result<ComputedColor, ()> {
         // Compute the origin color (if any) once.
         let origin = match self.origin_color() {
@@ -191,7 +191,7 @@ impl<Color> ColorFunction<Color> {
     /// `origin` is the (already computed) origin color, if any.
     fn to_computed_value(
         &self,
-        context: Option<&computed::Context>,
+        context: Option<&computed::ValueContext>,
         origin: Option<ComputedColor>,
     ) -> Result<ColorFunction<ComputedColor>, ()> {
         // The absolute origin color, if available, used to substitute channels.

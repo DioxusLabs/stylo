@@ -11,14 +11,14 @@ use crate::properties::CSSWideKeyword;
 use crate::typed_om::{ToTyped, TypedValue};
 use crate::values::animated::ToAnimatedValue;
 use crate::values::computed::{
-    Angle, Context, Integer, Length, NonNegativeLength, NonNegativeNumber, Number, Percentage,
+    Angle, ValueContext, Integer, Length, NonNegativeLength, NonNegativeNumber, Number, Percentage,
     ToComputedValue, Zoom,
 };
 use crate::values::generics::font::{
     FeatureTagValue, FontSettings, TaggedFontValue, VariationValue,
 };
 use crate::values::generics::{NonNegative, font as generics};
-use crate::values::resolved::{Context as ResolvedContext, ToResolvedValue};
+use crate::values::resolved::{ValueContext as ResolvedContext, ToResolvedValue};
 use crate::values::specified::font::{
     self as specified, KeywordInfo, MAX_FONT_WEIGHT, MIN_FONT_WEIGHT,
 };
@@ -161,7 +161,7 @@ impl ToAnimatedValue for FontWeight {
     type AnimatedValue = Number;
 
     #[inline]
-    fn to_animated_value(self, _: &crate::values::animated::Context) -> Self::AnimatedValue {
+    fn to_animated_value(self, _: &crate::values::animated::ValueContext) -> Self::AnimatedValue {
         self.value()
     }
 
@@ -327,7 +327,7 @@ impl ToAnimatedValue for FontSize {
     type AnimatedValue = Length;
 
     #[inline]
-    fn to_animated_value(self, context: &crate::values::animated::Context) -> Self::AnimatedValue {
+    fn to_animated_value(self, context: &crate::values::animated::ValueContext) -> Self::AnimatedValue {
         self.computed_size.0.to_animated_value(context)
     }
 
@@ -892,7 +892,7 @@ impl FontSizeAdjust {
 impl ToComputedValue for specified::FontSizeAdjust {
     type ComputedValue = FontSizeAdjust;
 
-    fn to_computed_value(&self, context: &Context) -> Self::ComputedValue {
+    fn to_computed_value(&self, context: &ValueContext) -> Self::ComputedValue {
         use crate::font_metrics::FontMetricsOrientation;
 
         let font_metrics = |vertical, flags| {
@@ -902,12 +902,7 @@ impl ToComputedValue for specified::FontSizeAdjust {
                 FontMetricsOrientation::Horizontal
             };
             let metrics = context.query_font_metrics(FontBaseSize::CurrentStyle, orient, flags);
-            let font_size = context
-                .style()
-                .get_font()
-                .slow_clone_font_size()
-                .used_size
-                .0;
+            let font_size = context.snapshot.current_font_size.used_size();
             (metrics, font_size)
         };
 
@@ -1047,7 +1042,7 @@ where
 {
     type ComputedValue = FontSettings<T::ComputedValue>;
 
-    fn to_computed_value(&self, context: &Context) -> Self::ComputedValue {
+    fn to_computed_value(&self, context: &ValueContext) -> Self::ComputedValue {
         let mut v = self
             .0
             .iter()
@@ -1129,7 +1124,7 @@ impl ToCss for FontLanguageOverride {
 impl ToComputedValue for specified::MozScriptMinSize {
     type ComputedValue = MozScriptMinSize;
 
-    fn to_computed_value(&self, cx: &Context) -> MozScriptMinSize {
+    fn to_computed_value(&self, cx: &ValueContext) -> MozScriptMinSize {
         // this value is used in the computation of font-size, so
         // we use the parent size
         let base_size = FontBaseSize::InheritedStyle;
@@ -1149,21 +1144,18 @@ pub type MathDepth = i8;
 impl ToComputedValue for specified::MathDepth {
     type ComputedValue = MathDepth;
 
-    fn to_computed_value(&self, cx: &Context) -> i8 {
-        use crate::properties::longhands::math_style::SpecifiedValue as MathStyleValue;
-
+    fn to_computed_value(&self, cx: &ValueContext) -> i8 {
         let int = match self {
             specified::MathDepth::AutoAdd => {
-                let parent = *cx.builder.get_parent_font().get_math_depth() as i32;
-                let style = *cx.builder.get_parent_font().get_math_style();
-                if style == MathStyleValue::Compact {
-                    parent.saturating_add(1)
+                let (parent, is_compact) = cx.host.parent_math_info();
+                if is_compact {
+                    (parent as i32).saturating_add(1)
                 } else {
-                    parent
+                    parent as i32
                 }
             },
             specified::MathDepth::Add(rel) => {
-                let parent = *cx.builder.get_parent_font().get_math_depth();
+                let (parent, _) = cx.host.parent_math_info();
                 (parent as i32).saturating_add(rel.to_computed_value(cx))
             },
             specified::MathDepth::Absolute(abs) => abs.to_computed_value(cx),
@@ -1181,7 +1173,7 @@ impl ToAnimatedValue for MathDepth {
     type AnimatedValue = CSSInteger;
 
     #[inline]
-    fn to_animated_value(self, _: &crate::values::animated::Context) -> Self::AnimatedValue {
+    fn to_animated_value(self, _: &crate::values::animated::ValueContext) -> Self::AnimatedValue {
         self.into()
     }
 
@@ -1297,7 +1289,7 @@ impl ToAnimatedValue for FontStyle {
     type AnimatedValue = generics::FontStyle<Angle>;
 
     #[inline]
-    fn to_animated_value(self, _: &crate::values::animated::Context) -> Self::AnimatedValue {
+    fn to_animated_value(self, _: &crate::values::animated::ValueContext) -> Self::AnimatedValue {
         if self == Self::ITALIC {
             return generics::FontStyle::Italic;
         }
@@ -1484,7 +1476,7 @@ impl ToAnimatedValue for FontWidth {
     type AnimatedValue = Percentage;
 
     #[inline]
-    fn to_animated_value(self, _: &crate::values::animated::Context) -> Self::AnimatedValue {
+    fn to_animated_value(self, _: &crate::values::animated::ValueContext) -> Self::AnimatedValue {
         self.to_percentage()
     }
 
@@ -1522,11 +1514,7 @@ impl ToResolvedValue for LineHeight {
         #[cfg(feature = "servo")]
         {
             if let LineHeight::Number(num) = &self {
-                let size = context
-                    .style
-                    .get_font()
-                    .slow_clone_font_size()
-                    .computed_size();
+                let size = context.font_size();
                 LineHeight::Length(NonNegativeLength::new(size.px() * num.0))
             } else {
                 self

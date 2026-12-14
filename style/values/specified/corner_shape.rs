@@ -9,7 +9,7 @@
 use crate::derives::*;
 use crate::parser::{Parse, ParserContext};
 use crate::values::computed::corner_shape as computed;
-use crate::values::computed::{Context, ToComputedValue};
+use crate::values::computed::{ValueContext, ToComputedValue};
 use crate::values::specified::Number;
 use cssparser::{Parser, Token};
 use style_traits::{ParseError, StyleParseErrorKind};
@@ -50,7 +50,7 @@ impl SuperellipseArg {
     }
 
     /// Resolve to a numeric `K` value (possibly +/- infinity).
-    pub fn to_k(&self, context: &Context) -> f32 {
+    pub fn to_k(&self, context: &ValueContext) -> f32 {
         match self {
             SuperellipseArg::Infinity => f32::INFINITY,
             SuperellipseArg::NegativeInfinity => f32::NEG_INFINITY,
@@ -113,7 +113,7 @@ impl Parse for CornerShape {
 impl ToComputedValue for CornerShape {
     type ComputedValue = computed::CornerShape;
 
-    fn to_computed_value(&self, context: &Context) -> Self::ComputedValue {
+    fn to_computed_value(&self, context: &ValueContext) -> Self::ComputedValue {
         // Per spec, the computed value is always the corresponding
         // `superellipse(K)` value.
         computed::CornerShape {

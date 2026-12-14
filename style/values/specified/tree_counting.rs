@@ -6,7 +6,7 @@
 //! https://drafts.csswg.org/css-values-5/#tree-counting
 
 use crate::derives::*;
-use crate::values::computed::Context;
+use crate::values::computed::ValueContext;
 
 /// A CSS tree-counting function: `sibling-index()` or `sibling-count()`.
 /// See <https://www.w3.org/TR/css-values-5/#tree-counting>.
@@ -23,7 +23,7 @@ pub enum TreeCountingFunction {
 
 impl TreeCountingFunction {
     /// Computes the value of this tree-counting function.
-    pub fn to_computed_value(&self, context: &Context) -> u32 {
+    pub fn to_computed_value(&self, context: &ValueContext) -> u32 {
         match self {
             TreeCountingFunction::SiblingCount => context.query_sibling_count(),
             TreeCountingFunction::SiblingIndex => context.query_sibling_index(),

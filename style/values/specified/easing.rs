@@ -6,7 +6,7 @@
 use crate::parser::{Parse, ParserContext};
 use crate::piecewise_linear::{PiecewiseLinearFunction, PiecewiseLinearFunctionBuilder};
 use crate::values::computed::easing::TimingFunction as ComputedTimingFunction;
-use crate::values::computed::{Context, ToComputedValue};
+use crate::values::computed::{ValueContext, ToComputedValue};
 use crate::values::generics::easing::TimingFunction as GenericTimingFunction;
 use crate::values::generics::easing::{StepPosition, TimingKeyword};
 use crate::values::specified::percentage::ToPercentage;
@@ -203,7 +203,7 @@ impl TimingFunction {
 
 impl ToComputedValue for TimingFunction {
     type ComputedValue = ComputedTimingFunction;
-    fn to_computed_value(&self, _: &Context) -> Self::ComputedValue {
+    fn to_computed_value(&self, _: &ValueContext) -> Self::ComputedValue {
         self.to_computed_value_without_context()
     }
 

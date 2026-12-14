@@ -7,7 +7,7 @@
 //! TODO(emilio): Enhance docs.
 
 use super::CSSFloat;
-use super::computed::{Context, ToComputedValue};
+use super::computed::ToComputedValue;
 use super::generics::grid::ImplicitGridTracks as GenericImplicitGridTracks;
 use super::generics::grid::{GridLine as GenericGridLine, TrackBreadth as GenericTrackBreadth};
 use super::generics::grid::{TrackList as GenericTrackList, TrackSize as GenericTrackSize};
@@ -358,7 +358,7 @@ impl ToComputedValue for Opacity {
     type ComputedValue = CSSFloat;
 
     #[inline]
-    fn to_computed_value(&self, context: &Context) -> CSSFloat {
+    fn to_computed_value(&self, context: &crate::values::computed::ValueContext) -> CSSFloat {
         let value = self.0.to_computed_value(context).value();
         if context.for_smil_animation {
             // SMIL expects to be able to interpolate between out-of-range

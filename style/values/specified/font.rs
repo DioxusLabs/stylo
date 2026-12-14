@@ -11,7 +11,7 @@ use crate::parser::{Parse, ParserContext};
 use crate::typed_om::NumericBaseType;
 use crate::values::computed::Percentage as ComputedPercentage;
 use crate::values::computed::font::{FamilyName, FontFamilyList, SingleFontFamily};
-use crate::values::computed::{CSSPixelLength, Context, ToComputedValue};
+use crate::values::computed::{CSSPixelLength, ValueContext, ToComputedValue};
 use crate::values::computed::{Length, NonNegativeLength, font as computed};
 use crate::values::generics::NonNegative;
 use crate::values::generics::font::{
@@ -38,7 +38,7 @@ macro_rules! system_font_methods {
     ($ty:ident, $field:ident) => {
         system_font_methods!($ty);
 
-        fn compute_system(&self, _context: &Context) -> <$ty as ToComputedValue>::ComputedValue {
+        fn compute_system(&self, _context: &ValueContext) -> <$ty as ToComputedValue>::ComputedValue {
             debug_assert!(matches!(*self, $ty::System(..)));
             #[cfg(feature = "gecko")]
             {
@@ -179,15 +179,11 @@ impl ToComputedValue for FontWeight {
     type ComputedValue = computed::FontWeight;
 
     #[inline]
-    fn to_computed_value(&self, context: &Context) -> Self::ComputedValue {
+    fn to_computed_value(&self, context: &ValueContext) -> Self::ComputedValue {
         match *self {
             FontWeight::Absolute(ref abs) => abs.to_computed_value(context),
-            FontWeight::Bolder => context.builder.get_parent_font().get_font_weight().bolder(),
-            FontWeight::Lighter => context
-                .builder
-                .get_parent_font()
-                .get_font_weight()
-                .lighter(),
+            FontWeight::Bolder => computed::FontWeight::from_float(context.host.parent_font_weight_float()).bolder(),
+            FontWeight::Lighter => computed::FontWeight::from_float(context.host.parent_font_weight_float()).lighter(),
             FontWeight::System(_) => self.compute_system(context),
         }
     }
@@ -230,7 +226,7 @@ impl AbsoluteFontWeight {
 impl ToComputedValue for AbsoluteFontWeight {
     type ComputedValue = computed::FontWeight;
 
-    fn to_computed_value(&self, context: &Context) -> computed::FontWeight {
+    fn to_computed_value(&self, context: &ValueContext) -> computed::FontWeight {
         match self {
             AbsoluteFontWeight::Weight(weight) => {
                 computed::FontWeight::from_float(weight.to_computed_value(context))
@@ -312,7 +308,7 @@ impl Parse for SpecifiedFontStyle {
 impl ToComputedValue for SpecifiedFontStyle {
     type ComputedValue = computed::FontStyle;
 
-    fn to_computed_value(&self, context: &Context) -> Self::ComputedValue {
+    fn to_computed_value(&self, context: &ValueContext) -> Self::ComputedValue {
         match *self {
             Self::Italic => computed::FontStyle::ITALIC,
             Self::Oblique(ref angle) => {
@@ -390,7 +386,7 @@ impl FontStyle {
 impl ToComputedValue for FontStyle {
     type ComputedValue = computed::FontStyle;
 
-    fn to_computed_value(&self, context: &Context) -> Self::ComputedValue {
+    fn to_computed_value(&self, context: &ValueContext) -> Self::ComputedValue {
         match *self {
             FontStyle::Specified(ref specified) => specified.to_computed_value(context),
             FontStyle::System(..) => self.compute_system(context),
@@ -458,7 +454,7 @@ impl FontWidth {
 impl ToComputedValue for FontWidth {
     type ComputedValue = computed::FontWidth;
 
-    fn to_computed_value(&self, context: &Context) -> Self::ComputedValue {
+    fn to_computed_value(&self, context: &ValueContext) -> Self::ComputedValue {
         match *self {
             FontWidth::Width(ref percentage) => {
                 let percentage = percentage.to_computed_value(context).0;
@@ -522,6 +518,24 @@ pub enum FontSizeKeyword {
 }
 
 impl FontSizeKeyword {
+    /// Convert from raw `u8` discriminant.
+    #[inline]
+    pub fn from_u8(v: u8) -> Self {
+        match v {
+            0 => Self::XXSmall,
+            1 => Self::XSmall,
+            2 => Self::Small,
+            3 => Self::Medium,
+            4 => Self::Large,
+            5 => Self::XLarge,
+            6 => Self::XXLarge,
+            7 => Self::XXXLarge,
+            #[cfg(feature = "gecko")]
+            8 => Self::Math,
+            _ => Self::None,
+        }
+    }
+
     /// Convert to an HTML <font size> value
     #[inline]
     pub fn html_size(self) -> u8 {
@@ -593,12 +607,12 @@ impl KeywordInfo {
 
     /// Computes the final size for this font-size keyword, accounting for
     /// text-zoom.
-    fn to_computed_value(&self, context: &Context) -> CSSPixelLength {
+    fn to_computed_value(&self, context: &ValueContext) -> CSSPixelLength {
         debug_assert_ne!(self.kw, FontSizeKeyword::None);
         #[cfg(feature = "gecko")]
         debug_assert_ne!(self.kw, FontSizeKeyword::Math);
         let base = context.maybe_zoom_text(self.kw.to_length(context).0);
-        let zoom_factor = context.style().effective_zoom.value();
+        let zoom_factor = context.snapshot.effective_zoom.value();
         CSSPixelLength::new(base.px() * self.factor * zoom_factor)
             + context.maybe_zoom_text(self.offset)
     }
@@ -667,7 +681,7 @@ impl FontFamily {
 impl ToComputedValue for FontFamily {
     type ComputedValue = computed::FontFamily;
 
-    fn to_computed_value(&self, context: &Context) -> Self::ComputedValue {
+    fn to_computed_value(&self, context: &ValueContext) -> Self::ComputedValue {
         match *self {
             FontFamily::Values(ref list) => computed::FontFamily {
                 families: list.clone(),
@@ -793,25 +807,8 @@ pub const FONT_MEDIUM_IC_PX: f32 = FONT_MEDIUM_PX;
 
 impl FontSizeKeyword {
     #[inline]
-    fn to_length(&self, cx: &Context) -> NonNegativeLength {
-        let font = cx.style().get_font();
-
-        #[cfg(feature = "servo")]
-        let family = &font.font_family.families;
-        #[cfg(feature = "gecko")]
-        let family = &font.mFont.family.families;
-
-        let generic = family
-            .single_generic()
-            .unwrap_or(computed::GenericFontFamily::None);
-
-        #[cfg(feature = "gecko")]
-        let base_size = cx
-            .device()
-            .base_size_for_generic(&font.mLanguage.0, generic);
-        #[cfg(feature = "servo")]
-        let base_size = cx.device().base_size_for_generic(generic);
-
+    fn to_length(&self, cx: &ValueContext) -> NonNegativeLength {
+        let base_size = cx.host.font_keyword_base_size();
         self.to_length_without_context(cx.quirks_mode, base_size)
     }
 
@@ -901,17 +898,18 @@ impl FontSize {
     /// Compute it against a given base font size
     pub fn to_computed_value_against(
         &self,
-        context: &Context,
+        context: &ValueContext,
         base_size: FontBaseSize,
         line_height_base: LineHeightBase,
     ) -> computed::FontSize {
         let compose_keyword = |factor| {
-            context
-                .style()
-                .get_parent_font()
-                .slow_clone_font_size()
-                .keyword_info
-                .compose(factor)
+            let (kw, f, offset) = context.host.parent_font_keyword_info_raw();
+            KeywordInfo {
+                kw: FontSizeKeyword::from_u8(kw),
+                factor: f,
+                offset,
+            }
+            .compose(factor)
         };
         let mut info = KeywordInfo::none();
         let size =
@@ -1036,7 +1034,7 @@ impl ToComputedValue for FontSize {
     type ComputedValue = computed::FontSize;
 
     #[inline]
-    fn to_computed_value(&self, context: &Context) -> computed::FontSize {
+    fn to_computed_value(&self, context: &ValueContext) -> computed::FontSize {
         self.to_computed_value_against(
             context,
             FontBaseSize::InheritedStyle,
@@ -2004,7 +2002,7 @@ impl Parse for LineHeight {
 
 /// Resolves a line-height length into an absolute pixel value, properly applying text
 /// scaling and ensuring any `lh` lengths are resolved against the inherited line-height.
-fn resolve_line_height_length(context: &Context, length: NoCalcLength) -> CSSPixelLength {
+fn resolve_line_height_length(context: &ValueContext, length: NoCalcLength) -> CSSPixelLength {
     let result = length.to_computed_value_with_base_size(
         context,
         FontBaseSize::CurrentStyle,
@@ -2019,7 +2017,7 @@ fn resolve_line_height_length(context: &Context, length: NoCalcLength) -> CSSPix
 
 /// Maps a line-height calc leaf into a resolved leaf. Percentages are replaced
 /// with equivalent `em` lengths, and all lengths are resolved to absolute lengths.
-fn map_line_height_leaf(context: &Context, leaf: &Leaf) -> Leaf {
+fn map_line_height_leaf(context: &ValueContext, leaf: &Leaf) -> Leaf {
     let length = match leaf {
         Leaf::Percentage(p) => NoCalcLength::from_em(p.get()),
         Leaf::Length(l) => *l,
@@ -2034,7 +2032,7 @@ impl ToComputedValue for LineHeight {
     type ComputedValue = computed::LineHeight;
 
     #[inline]
-    fn to_computed_value(&self, context: &Context) -> Self::ComputedValue {
+    fn to_computed_value(&self, context: &ValueContext) -> Self::ComputedValue {
         match self {
             GenericLineHeight::Normal => GenericLineHeight::Normal,
             GenericLineHeight::Number(number) => {
@@ -2096,22 +2094,7 @@ impl ToComputedValue for LineHeight {
     }
 }
 
-/// Flags for the query_font_metrics() function.
-#[repr(C)]
-pub struct QueryFontMetricsFlags(u8);
-
-bitflags! {
-    impl QueryFontMetricsFlags: u8 {
-        /// Should we use the user font set?
-        const USE_USER_FONT_SET = 1 << 0;
-        /// Does the caller need the `ch` unit (width of the ZERO glyph)?
-        const NEEDS_CH = 1 << 1;
-        /// Does the caller need the `ic` unit (width of the WATER ideograph)?
-        const NEEDS_IC = 1 << 2;
-        /// Does the caller need math scales to be retrieved?
-        const NEEDS_MATH_SCALES = 1 << 3;
-    }
-}
+pub use crate::font_metrics::QueryFontMetricsFlags;
 
 /// https://w3c.github.io/mathml-core/#the-math-shift
 #[allow(missing_docs)]

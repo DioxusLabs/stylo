@@ -90,14 +90,271 @@ pub enum AnimationValue {
 #[repr(C)]
 struct AnimationValueVariantRepr<T> {
     tag: u16,
-    value: T
+    value: T,
+}
+
+#[inline]
+unsafe fn write_anim_value<T>(tag: u16, value: T) -> AnimationValue {
+    unsafe {
+        let mut out = mem::MaybeUninit::uninit();
+        ptr::write(
+            out.as_mut_ptr() as *mut AnimationValueVariantRepr<T>,
+            AnimationValueVariantRepr { tag, value },
+        );
+        out.assume_init()
+    }
+}
+
+#[inline]
+unsafe fn write_decl_value<T>(tag: u16, value: T) -> PropertyDeclaration {
+    unsafe {
+        let mut out = mem::MaybeUninit::uninit();
+        ptr::write(
+            out.as_mut_ptr() as *mut super::PropertyDeclarationVariantRepr<T>,
+            super::PropertyDeclarationVariantRepr { tag, value },
+        );
+        out.assume_init()
+    }
+}
+
+unsafe fn anim_clone_unreachable(_: &AnimationValue, _: u16) -> AnimationValue {
+    unsafe { debug_unreachable!() }
+}
+
+unsafe fn anim_clone_trampoline<T: Clone>(this: &AnimationValue, tag: u16) -> AnimationValue {
+    unsafe {
+        let repr = &*(this as *const _ as *const AnimationValueVariantRepr<T>);
+        write_anim_value(tag, repr.value.clone())
+    }
+}
+
+unsafe fn anim_eq_unreachable(_: &AnimationValue, _: &AnimationValue) -> bool {
+    unsafe { debug_unreachable!() }
+}
+
+unsafe fn anim_eq_trampoline<T: PartialEq>(a: &AnimationValue, b: &AnimationValue) -> bool {
+    unsafe {
+        let a = &*(a as *const _ as *const AnimationValueVariantRepr<T>);
+        let b = &*(b as *const _ as *const AnimationValueVariantRepr<T>);
+        a.value == b.value
+    }
+}
+
+unsafe fn anim_uncompute_unreachable(_: &AnimationValue, _: u16) -> PropertyDeclaration {
+    unsafe { debug_unreachable!() }
+}
+
+unsafe fn anim_uncompute_discrete<Base: ToComputedValue>(
+    this: &AnimationValue,
+    tag: u16,
+) -> PropertyDeclaration {
+    unsafe {
+        let repr = &*(this as *const _ as *const AnimationValueVariantRepr<Base::ComputedValue>);
+        write_decl_value(tag, Base::from_computed_value(&repr.value))
+    }
+}
+
+unsafe fn anim_uncompute_discrete_boxed<Base: ToComputedValue>(
+    this: &AnimationValue,
+    tag: u16,
+) -> PropertyDeclaration {
+    unsafe {
+        let repr = &*(this as *const _ as *const AnimationValueVariantRepr<Base::ComputedValue>);
+        write_decl_value(tag, Box::new(Base::from_computed_value(&repr.value)))
+    }
+}
+
+unsafe fn anim_uncompute_interp<Base: ToComputedValue>(
+    this: &AnimationValue,
+    tag: u16,
+) -> PropertyDeclaration
+where
+    Base::ComputedValue: ToAnimatedValue,
+    <Base::ComputedValue as ToAnimatedValue>::AnimatedValue: Clone,
+{
+    unsafe {
+        let repr = &*(this as *const _
+            as *const AnimationValueVariantRepr<<Base::ComputedValue as ToAnimatedValue>::AnimatedValue>);
+        let computed = ToAnimatedValue::from_animated_value(repr.value.clone());
+        write_decl_value(tag, Base::from_computed_value(&computed))
+    }
+}
+
+unsafe fn anim_uncompute_interp_boxed<Base: ToComputedValue>(
+    this: &AnimationValue,
+    tag: u16,
+) -> PropertyDeclaration
+where
+    Base::ComputedValue: ToAnimatedValue,
+    <Base::ComputedValue as ToAnimatedValue>::AnimatedValue: Clone,
+{
+    unsafe {
+        let repr = &*(this as *const _
+            as *const AnimationValueVariantRepr<<Base::ComputedValue as ToAnimatedValue>::AnimatedValue>);
+        let computed = ToAnimatedValue::from_animated_value(repr.value.clone());
+        write_decl_value(tag, Box::new(Base::from_computed_value(&computed)))
+    }
+}
+
+unsafe fn anim_from_decl_none(
+    _: &PropertyDeclaration,
+    _: LonghandId,
+    _: &mut Context,
+    _: &ComputedValues,
+) -> Option<AnimationValue> {
+    None
+}
+
+unsafe fn anim_from_decl_discrete<Base: ToComputedValue, const INHERIT: bool>(
+    decl: &PropertyDeclaration,
+    longhand_id: LonghandId,
+    context: &mut Context,
+    _style: &ComputedValues,
+) -> Option<AnimationValue> {
+    unsafe {
+        let repr = &*(decl as *const _ as *const super::PropertyDeclarationVariantRepr<Base>);
+        context.for_non_inherited_property = !INHERIT;
+        let value = repr.value.to_computed_value(context);
+        let tag = longhand_id.to_physical(context.builder.writing_mode) as u16;
+        Some(write_anim_value(tag, value))
+    }
+}
+
+unsafe fn anim_from_decl_discrete_boxed<Base: ToComputedValue, const INHERIT: bool>(
+    decl: &PropertyDeclaration,
+    longhand_id: LonghandId,
+    context: &mut Context,
+    _style: &ComputedValues,
+) -> Option<AnimationValue> {
+    unsafe {
+        let repr = &*(decl as *const _ as *const super::PropertyDeclarationVariantRepr<Box<Base>>);
+        context.for_non_inherited_property = !INHERIT;
+        let value = (*repr.value).to_computed_value(context);
+        let tag = longhand_id.to_physical(context.builder.writing_mode) as u16;
+        Some(write_anim_value(tag, value))
+    }
+}
+
+unsafe fn anim_from_decl_interp<Base: ToComputedValue, const INHERIT: bool>(
+    decl: &PropertyDeclaration,
+    longhand_id: LonghandId,
+    context: &mut Context,
+    style: &ComputedValues,
+) -> Option<AnimationValue>
+where
+    Base::ComputedValue: ToAnimatedValue,
+{
+    unsafe {
+        let repr = &*(decl as *const _ as *const super::PropertyDeclarationVariantRepr<Base>);
+        context.for_non_inherited_property = !INHERIT;
+        let value = repr.value.to_computed_value(context);
+        let value = value.to_animated_value(&crate::values::animated::Context { style });
+        let tag = longhand_id.to_physical(context.builder.writing_mode) as u16;
+        Some(write_anim_value(tag, value))
+    }
+}
+
+unsafe fn anim_from_decl_interp_boxed<Base: ToComputedValue, const INHERIT: bool>(
+    decl: &PropertyDeclaration,
+    longhand_id: LonghandId,
+    context: &mut Context,
+    style: &ComputedValues,
+) -> Option<AnimationValue>
+where
+    Base::ComputedValue: ToAnimatedValue,
+{
+    unsafe {
+        let repr = &*(decl as *const _ as *const super::PropertyDeclarationVariantRepr<Box<Base>>);
+        context.for_non_inherited_property = !INHERIT;
+        let value = (*repr.value).to_computed_value(context);
+        let value = value.to_animated_value(&crate::values::animated::Context { style });
+        let tag = longhand_id.to_physical(context.builder.writing_mode) as u16;
+        Some(write_anim_value(tag, value))
+    }
+}
+
+fn anim_always_equal(_: &ComputedValues, _: &ComputedValues) -> bool {
+    true
+}
+
+fn anim_from_computed_none(_: &ComputedValues, _: &ComputedValues) -> Option<AnimationValue> {
+    None
+}
+
+#[cfg(feature = "servo")]
+unsafe fn anim_set_servo_unreachable(_: &AnimationValue, _: &mut ComputedValues) {
+    unreachable!()
+}
+
+unsafe fn anim_animate_unreachable(
+    _: &AnimationValue,
+    _: &AnimationValue,
+    _: u16,
+    _: Procedure,
+) -> Result<AnimationValue, ()> {
+    unsafe { debug_unreachable!() }
+}
+
+unsafe fn anim_animate_discrete_trampoline<T: Clone>(
+    a: &AnimationValue,
+    b: &AnimationValue,
+    tag: u16,
+    procedure: Procedure,
+) -> Result<AnimationValue, ()> {
+    unsafe {
+        let a = &*(a as *const _ as *const AnimationValueVariantRepr<T>);
+        let b = &*(b as *const _ as *const AnimationValueVariantRepr<T>);
+        let value = animate_discrete(&a.value, &b.value, procedure)?;
+        Ok(write_anim_value(tag, value))
+    }
+}
+
+unsafe fn anim_animate_interp_trampoline<T: Animate>(
+    a: &AnimationValue,
+    b: &AnimationValue,
+    tag: u16,
+    procedure: Procedure,
+) -> Result<AnimationValue, ()> {
+    unsafe {
+        let a = &*(a as *const _ as *const AnimationValueVariantRepr<T>);
+        let b = &*(b as *const _ as *const AnimationValueVariantRepr<T>);
+        let value = a.value.animate(&b.value, procedure)?;
+        Ok(write_anim_value(tag, value))
+    }
+}
+
+unsafe fn anim_distance_none(_: &AnimationValue, _: &AnimationValue) -> Result<SquaredDistance, ()> {
+    Err(())
+}
+
+unsafe fn anim_distance_trampoline<T: ComputeSquaredDistance>(
+    a: &AnimationValue,
+    b: &AnimationValue,
+) -> Result<SquaredDistance, ()> {
+    unsafe {
+        let a = &*(a as *const _ as *const AnimationValueVariantRepr<T>);
+        let b = &*(b as *const _ as *const AnimationValueVariantRepr<T>);
+        a.value.compute_squared_distance(&b.value)
+    }
+}
+
+unsafe fn anim_zero_none(_: &AnimationValue, _: u16) -> Result<AnimationValue, ()> {
+    Err(())
+}
+
+unsafe fn anim_zero_trampoline<T: ToAnimatedZero>(
+    this: &AnimationValue,
+    tag: u16,
+) -> Result<AnimationValue, ()> {
+    unsafe {
+        let repr = &*(this as *const _ as *const AnimationValueVariantRepr<T>);
+        Ok(write_anim_value(tag, repr.value.to_animated_zero()?))
+    }
 }
 
 impl Clone for AnimationValue {
     #[inline]
     fn clone(&self) -> Self {
-        use self::AnimationValue::*;
-
         <%
             [copy, others] = [list(g) for _, g in groupby(animated, key=lambda x: not x.specified_is_copy())]
         %>
@@ -122,67 +379,66 @@ impl Clone for AnimationValue {
             }
         }
 
-        match *self {
-            % for ty, props in groupby(others, key=lambda x: x.animated_type()):
-            <% props = list(props) %>
-            ${" |\n".join("{}(ref value)".format(prop.camel_case) for prop in props)} => {
-                % if len(props) == 1:
-                ${props[0].camel_case}(value.clone())
-                % else:
-                unsafe {
-                    let mut out = mem::MaybeUninit::uninit();
-                    ptr::write(
-                        out.as_mut_ptr() as *mut AnimationValueVariantRepr<${ty}>,
-                        AnimationValueVariantRepr {
-                            tag: *(self as *const _ as *const u16),
-                            value: value.clone(),
-                        },
-                    );
-                    out.assume_init()
-                }
-                % endif
-            }
-            % endfor
-            Custom(ref animated_value) => Custom(animated_value.clone()),
-            _ => unsafe { debug_unreachable!() }
+        self.clone_non_copy(self_tag)
+    }
+}
+
+impl AnimationValue {
+    #[inline(never)]
+    fn clone_non_copy(&self, self_tag: u16) -> Self {
+        if let AnimationValue::Custom(ref animated_value) = *self {
+            return AnimationValue::Custom(animated_value.clone());
         }
+        static ANIM_CLONE: [unsafe fn(&AnimationValue, u16) -> AnimationValue;
+            super::property_counts::LONGHANDS] = [
+            % for prop in data.longhands:
+            % if prop.animatable and not prop.logical and not prop.specified_is_copy():
+            anim_clone_trampoline::<${prop.animated_type()}>,
+            % else:
+            anim_clone_unreachable,
+            % endif
+            % endfor
+        ];
+        unsafe { (ANIM_CLONE[self_tag as usize])(self, self_tag) }
     }
 }
 
 impl PartialEq for AnimationValue {
     #[inline]
     fn eq(&self, other: &Self) -> bool {
-        use self::AnimationValue::*;
-
         unsafe {
             let this_tag = *(self as *const _ as *const u16);
             let other_tag = *(other as *const _ as *const u16);
             if this_tag != other_tag {
                 return false;
             }
-
-            match *self {
-                % for ty, props in groupby(animated, key=lambda x: x.animated_type()):
-                ${" |\n".join("{}(ref this)".format(prop.camel_case) for prop in props)} => {
-                    let other_repr =
-                        &*(other as *const _ as *const AnimationValueVariantRepr<${ty}>);
-                    *this == other_repr.value
-                }
-                % endfor
-                ${" |\n".join("{}(void)".format(prop.camel_case) for prop in unanimated)} => {
-                    void::unreachable(void)
-                },
-                AnimationValue::Custom(ref this) => {
-                    let other_repr =
-                        &*(other as *const _ as *const AnimationValueVariantRepr<CustomAnimatedValue>);
-                    *this == other_repr.value
-                },
-            }
+            self.eq_same_tag(other, this_tag)
         }
     }
 }
 
 impl AnimationValue {
+    #[inline(never)]
+    unsafe fn eq_same_tag(&self, other: &Self, tag: u16) -> bool {
+        if let AnimationValue::Custom(ref this) = *self {
+            let other_repr = unsafe {
+                &*(other as *const _ as *const AnimationValueVariantRepr<CustomAnimatedValue>)
+            };
+            return *this == other_repr.value;
+        }
+        static ANIM_EQ: [unsafe fn(&AnimationValue, &AnimationValue) -> bool;
+            super::property_counts::LONGHANDS] = [
+            % for prop in data.longhands:
+            % if prop.animatable and not prop.logical:
+            anim_eq_trampoline::<${prop.animated_type()}>,
+            % else:
+            anim_eq_unreachable,
+            % endif
+            % endfor
+        ];
+        unsafe { (ANIM_EQ[tag as usize])(self, other) }
+    }
+
     /// Returns the longhand id this animated value corresponds to.
     #[inline]
     pub fn id(&self) -> PropertyDeclarationId<'_> {
@@ -190,17 +446,9 @@ impl AnimationValue {
             return PropertyDeclarationId::Custom(&animated_value.name);
         }
 
+        let tag = unsafe { *(self as *const _ as *const u16) };
+        debug_assert!((tag as usize) < super::property_counts::LONGHANDS);
         let id = unsafe { *(self as *const _ as *const LonghandId) };
-        debug_assert_eq!(id, match *self {
-            % for prop in data.longhands:
-            % if prop.animatable and not prop.logical:
-            AnimationValue::${prop.camel_case}(..) => LonghandId::${prop.camel_case},
-            % else:
-            AnimationValue::${prop.camel_case}(void) => void::unreachable(void),
-            % endif
-            % endfor
-            AnimationValue::Custom(..) => unsafe { debug_unreachable!() },
-        });
         PropertyDeclarationId::Longhand(id)
     }
 
@@ -212,47 +460,24 @@ impl AnimationValue {
     /// "Uncompute" this animation value in order to be used inside the CSS
     /// cascade.
     pub fn uncompute(&self) -> PropertyDeclaration {
-        use crate::properties::longhands;
-        use self::AnimationValue::*;
-
-        use super::PropertyDeclarationVariantRepr;
-
-        match *self {
-            <% keyfunc = lambda x: (x.base_type(), x.specified_type(), x.boxed, x.animation_type != "discrete") %>
-            % for (ty, specified, boxed, to_animated), props in groupby(animated, key=keyfunc):
-            <% props = list(props) %>
-            ${" |\n".join("{}(ref value)".format(prop.camel_case) for prop in props)} => {
-                % if to_animated:
-                let value = ToAnimatedValue::from_animated_value(value.clone());
-                let value = ${ty}::from_computed_value(&value);
-                % else:
-                let value = ${ty}::from_computed_value(value);
-                % endif
-                % if boxed:
-                let value = Box::new(value);
-                % endif
-                % if len(props) == 1:
-                PropertyDeclaration::${props[0].camel_case}(value)
-                % else:
-                unsafe {
-                    let mut out = mem::MaybeUninit::uninit();
-                    ptr::write(
-                        out.as_mut_ptr() as *mut PropertyDeclarationVariantRepr<${specified}>,
-                        PropertyDeclarationVariantRepr {
-                            tag: *(self as *const _ as *const u16),
-                            value,
-                        },
-                    );
-                    out.assume_init()
-                }
-                % endif
-            }
-            % endfor
-            ${" |\n".join("{}(void)".format(prop.camel_case) for prop in unanimated)} => {
-                void::unreachable(void)
-            },
-            Custom(ref animated_value) => animated_value.to_declaration(),
+        if let AnimationValue::Custom(ref animated_value) = *self {
+            return animated_value.to_declaration();
         }
+        static ANIM_UNCOMPUTE: [unsafe fn(&AnimationValue, u16) -> PropertyDeclaration;
+            super::property_counts::LONGHANDS] = [
+            % for prop in data.longhands:
+            % if prop.animatable and not prop.logical:
+                <%
+                    fn_name = "anim_uncompute_" + ("interp" if prop.animation_type != "discrete" else "discrete") + ("_boxed" if prop.boxed else "")
+                %>
+                ${fn_name}::<${prop.base_type()}>,
+            % else:
+                anim_uncompute_unreachable,
+            % endif
+            % endfor
+        ];
+        let tag = unsafe { *(self as *const _ as *const u16) };
+        unsafe { (ANIM_UNCOMPUTE[tag as usize])(self, tag) }
     }
 
     /// Construct an AnimationValue from a property declaration.
@@ -263,113 +488,60 @@ impl AnimationValue {
         initial: &ComputedValues,
         attribute_tracker: &mut AttributeTracker,
     ) -> Option<Self> {
-        use super::PropertyDeclarationVariantRepr;
-
-        <%
-            keyfunc = lambda x: (
-                x.specified_type(),
-                x.animated_type(),
-                x.boxed,
-                x.animation_type not in ["discrete", "none"],
-                x.style_struct.inherited,
-                x.ident in SYSTEM_FONT_LONGHANDS and engine == "gecko",
-            )
-        %>
-
-        let animatable = match *decl {
-            % for (specified_ty, ty, boxed, to_animated, inherit, system), props in groupby(animated_with_logical, key=keyfunc):
-            ${" |\n".join("PropertyDeclaration::{}(ref value)".format(prop.camel_case) for prop in props)} => {
-                let decl_repr = unsafe {
-                    &*(decl as *const _ as *const PropertyDeclarationVariantRepr<${specified_ty}>)
-                };
-                let longhand_id = unsafe {
-                    *(&decl_repr.tag as *const u16 as *const LonghandId)
-                };
-                context.for_non_inherited_property = ${"false" if inherit else "true"};
-                % if system:
-                if let Some(sf) = value.get_system() {
-                    gecko::system_font::resolve_system_font(sf, context)
-                }
-                % endif
-                % if boxed:
-                let value = (**value).to_computed_value(context);
-                % else:
-                let value = value.to_computed_value(context);
-                % endif
-                % if to_animated:
-                let value = value.to_animated_value(&crate::values::animated::Context { style });
-                % endif
-
-                unsafe {
-                    let mut out = mem::MaybeUninit::uninit();
-                    ptr::write(
-                        out.as_mut_ptr() as *mut AnimationValueVariantRepr<${ty}>,
-                        AnimationValueVariantRepr {
-                            tag: longhand_id.to_physical(context.builder.writing_mode) as u16,
-                            value,
-                        },
-                    );
-                    out.assume_init()
-                }
-            }
-            % endfor
-            PropertyDeclaration::CSSWideKeyword(ref declaration) => {
-                match declaration.id.to_physical(context.builder.writing_mode) {
-                    // We put all the animatable properties first in the hopes
-                    // that it might increase match locality.
-                    % for prop in data.longhands:
-                    % if prop.animatable and not prop.logical:
-                    LonghandId::${prop.camel_case} => {
-                        // FIXME(emilio, bug 1533327): I think revert (and
-                        // revert-layer) handling is not fine here, but what to
-                        // do instead?
-                        //
-                        // Seems we'd need the computed value as if it was
-                        // revert, somehow. Treating it as `unset` seems fine
-                        // for now...
-                        let style_struct = match declaration.keyword {
-                            % if not prop.style_struct.inherited:
-                            CSSWideKeyword::Revert |
-                            CSSWideKeyword::RevertRule |
-                            CSSWideKeyword::RevertLayer |
-                            CSSWideKeyword::Unset |
-                            % endif
-                            CSSWideKeyword::Initial => {
-                                initial.get_${prop.style_struct.name_lower}()
-                            },
-                            % if prop.style_struct.inherited:
-                            CSSWideKeyword::Revert |
-                            CSSWideKeyword::RevertRule |
-                            CSSWideKeyword::RevertLayer |
-                            CSSWideKeyword::Unset |
-                            % endif
-                            CSSWideKeyword::Inherit => {
-                                context.builder
-                                       .get_parent_${prop.style_struct.name_lower}()
-                            },
-                        };
-                        let computed = style_struct
-                        % if prop.logical:
-                            .slow_clone_${prop.ident}(context.builder.writing_mode);
-                        % else:
-                            .slow_clone_${prop.ident}();
-                        % endif
-
-                        % if prop.animation_type != "discrete":
-                        let computed = computed.to_animated_value(&crate::values::animated::Context {
-                            style
-                        });
-                        % endif
-                        AnimationValue::${prop.camel_case}(computed)
+        let tag = unsafe { *(decl as *const _ as *const u16) };
+        if (tag as usize) < super::property_counts::LONGHANDS {
+            static ANIM_FROM_DECL: [unsafe fn(
+                &PropertyDeclaration,
+                LonghandId,
+                &mut Context,
+                &ComputedValues,
+            ) -> Option<AnimationValue>;
+                super::property_counts::LONGHANDS] = [
+                % for prop in data.longhands:
+                % if prop.animatable:
+                    <%
+                        inh = "true" if prop.style_struct.inherited else "false"
+                        to_anim = prop.animation_type not in ["discrete", "none"]
+                        fn_name = "anim_from_decl_" + ("interp" if to_anim else "discrete") + ("_boxed" if prop.boxed else "")
+                    %>
+                    % if prop.ident in SYSTEM_FONT_LONGHANDS and engine == "gecko":
+                    |decl, id, context, style| unsafe {
+                        let repr = &*(decl as *const _ as *const super::PropertyDeclarationVariantRepr<${prop.specified_type()}>);
+                        if let Some(sf) = repr.value.get_system() {
+                            gecko::system_font::resolve_system_font(sf, context)
+                        }
+                        ${fn_name}::<${prop.base_type()}, ${inh}>(decl, id, context, style)
                     },
+                    % else:
+                    ${fn_name}::<${prop.base_type()}, ${inh}>,
                     % endif
-                    % endfor
-                    % for prop in data.longhands:
-                    % if not prop.animatable or prop.logical:
-                    LonghandId::${prop.camel_case} => return None,
-                    % endif
-                    % endfor
-                }
+                % else:
+                    anim_from_decl_none,
+                % endif
+                % endfor
+            ];
+            let id = unsafe { *(&tag as *const u16 as *const LonghandId) };
+            return unsafe { (ANIM_FROM_DECL[tag as usize])(decl, id, context, style) };
+        }
+
+        match *decl {
+            PropertyDeclaration::CSSWideKeyword(ref declaration) => {
+                let physical = declaration.id.to_physical(context.builder.writing_mode);
+                let source = match declaration.keyword {
+                    CSSWideKeyword::Initial => initial,
+                    CSSWideKeyword::Inherit => context.builder.inherited_style,
+                    CSSWideKeyword::Unset
+                    | CSSWideKeyword::Revert
+                    | CSSWideKeyword::RevertRule
+                    | CSSWideKeyword::RevertLayer => {
+                        if physical.inherited() {
+                            context.builder.inherited_style
+                        } else {
+                            initial
+                        }
+                    },
+                };
+                Self::from_computed_values_for_longhand(physical, source, style)
             },
             PropertyDeclaration::WithVariables(ref declaration) => {
                 let mut cache = Default::default();
@@ -389,7 +561,7 @@ impl AnimationValue {
                         attribute_tracker,
                     )
                 };
-                return AnimationValue::from_declaration(
+                AnimationValue::from_declaration(
                     &substituted,
                     context,
                     style,
@@ -398,14 +570,13 @@ impl AnimationValue {
                 )
             },
             PropertyDeclaration::Custom(ref declaration) => {
-                AnimationValue::Custom(CustomAnimatedValue::from_declaration(
+                Some(AnimationValue::Custom(CustomAnimatedValue::from_declaration(
                     declaration,
                     context,
-                )?)
+                )?))
             },
-            _ => return None // non animatable properties will get included because of shorthands. ignore.
-        };
-        Some(animatable)
+            _ => unsafe { debug_unreachable!() },
+        }
     }
 
     /// Returns whether the animated value of `property` is different in `before` and `after`, in
@@ -431,14 +602,41 @@ impl AnimationValue {
             }
         };
 
-        match longhand {
+        static ANIM_EQUALS: [fn(&ComputedValues, &ComputedValues) -> bool;
+            super::property_counts::LONGHANDS] = [
             % for prop in data.longhands:
             % if prop.animatable and not prop.logical:
-            LonghandId::${prop.camel_case} => !before.${prop.ident}_equals(after),
+            ComputedValues::${prop.ident}_equals,
+            % else:
+            anim_always_equal,
             % endif
             % endfor
-            _ => false,
-        }
+        ];
+        !(ANIM_EQUALS[longhand as usize])(before, after)
+    }
+
+    fn from_computed_values_for_longhand(
+        property: LonghandId,
+        source: &ComputedValues,
+        anim_style: &ComputedValues,
+    ) -> Option<Self> {
+        static ANIM_FROM_COMPUTED: [fn(&ComputedValues, &ComputedValues) -> Option<AnimationValue>;
+            super::property_counts::LONGHANDS] = [
+            % for prop in data.longhands:
+            % if prop.animatable and not prop.logical:
+                % if prop.animation_type == "discrete":
+                |s, _| Some(AnimationValue::${prop.camel_case}(s.slow_clone_${prop.ident}())),
+                % else:
+                |s, a| Some(AnimationValue::${prop.camel_case}(
+                    s.slow_clone_${prop.ident}().to_animated_value(&crate::values::animated::Context { style: a })
+                )),
+                % endif
+            % else:
+                anim_from_computed_none,
+            % endif
+            % endfor
+        ];
+        (ANIM_FROM_COMPUTED[property as usize])(source, anim_style)
     }
 
     /// Get an AnimationValue for an declaration id from a given computed values.
@@ -457,24 +655,7 @@ impl AnimationValue {
                 return Some(AnimationValue::Custom(CustomAnimatedValue::from_computed(name, value)))
             }
         };
-
-        Some(match property {
-            % for prop in data.longhands:
-            % if prop.animatable and not prop.logical:
-            LonghandId::${prop.camel_case} => {
-                let computed = style.slow_clone_${prop.ident}();
-                AnimationValue::${prop.camel_case}(
-                % if prop.animation_type == "discrete":
-                    computed
-                % else:
-                    computed.to_animated_value(&crate::values::animated::Context { style })
-                % endif
-                )
-            }
-            % endif
-            % endfor
-            _ => return None,
-        })
+        Self::from_computed_values_for_longhand(property, style, style)
     }
 
     /// Update `style` with the value of this `AnimationValue`.
@@ -483,30 +664,35 @@ impl AnimationValue {
     /// when animated font-size.
     #[cfg(feature = "servo")]
     pub fn set_in_style_for_servo(&self, style: &mut ComputedValues, context: &SharedStyleContext) {
-        match self {
+        if let AnimationValue::Custom(CustomAnimatedValue { name, value }) = self {
+            let registration = context.stylist.get_custom_property_registration(name);
+            match value {
+                Some(value) => style.custom_properties.insert(registration, name, value.clone()),
+                None => style.custom_properties.remove(registration, name),
+            }
+            return;
+        }
+        static ANIM_SET_SERVO: [unsafe fn(&AnimationValue, &mut ComputedValues);
+            super::property_counts::LONGHANDS] = [
             % for prop in data.longhands:
             % if prop.animatable and not prop.logical:
-            AnimationValue::${prop.camel_case}(value) => {
-                let value: longhands::${prop.ident}::computed_value::T =
+            |this, style| unsafe {
+                let repr = &*(this as *const _ as *const AnimationValueVariantRepr<${prop.animated_type()}>);
                 % if prop.animation_type != "discrete":
-                    ToAnimatedValue::from_animated_value(value.clone());
+                let value: longhands::${prop.ident}::computed_value::T =
+                    ToAnimatedValue::from_animated_value(repr.value.clone());
                 % else:
-                    value.clone();
+                let value: longhands::${prop.ident}::computed_value::T = repr.value.clone();
                 % endif
                 style.mutate_${prop.style_struct.name_lower}().set_${prop.ident}(value);
-            }
+            },
             % else:
-            AnimationValue::${prop.camel_case}(..) => unreachable!(),
+            anim_set_servo_unreachable,
             % endif
             % endfor
-            AnimationValue::Custom(CustomAnimatedValue { name, value }) => {
-                let registration = context.stylist.get_custom_property_registration(&name);
-                match value {
-                    Some(value) => style.custom_properties.insert(registration, name, value.clone()),
-                    None => style.custom_properties.remove(registration, name),
-                }
-            },
-        }
+        ];
+        let tag = unsafe { *(self as *const _ as *const u16) };
+        unsafe { (ANIM_SET_SERVO[tag as usize])(self, style) }
     }
 }
 
@@ -520,79 +706,65 @@ fn animate_discrete<T: Clone>(this: &T, other: &T, procedure: Procedure) -> Resu
 
 impl Animate for AnimationValue {
     fn animate(&self, other: &Self, procedure: Procedure) -> Result<Self, ()> {
-        Ok(unsafe {
-            use self::AnimationValue::*;
-
+        unsafe {
             let this_tag = *(self as *const _ as *const u16);
             let other_tag = *(other as *const _ as *const u16);
             if this_tag != other_tag {
                 panic!("Unexpected AnimationValue::animate call");
             }
-
-            match *self {
-                <% keyfunc = lambda x: (x.animated_type(), x.animation_type == "discrete") %>
-                % for (ty, discrete), props in groupby(animated, key=keyfunc):
-                ${" |\n".join("{}(ref this)".format(prop.camel_case) for prop in props)} => {
-                    let other_repr =
-                        &*(other as *const _ as *const AnimationValueVariantRepr<${ty}>);
-                    % if discrete:
-                    let value = animate_discrete(this, &other_repr.value, procedure)?;
-                    % else:
-                    let value = this.animate(&other_repr.value, procedure)?;
-                    % endif
-
-                    let mut out = mem::MaybeUninit::uninit();
-                    ptr::write(
-                        out.as_mut_ptr() as *mut AnimationValueVariantRepr<${ty}>,
-                        AnimationValueVariantRepr {
-                            tag: this_tag,
-                            value,
-                        },
-                    );
-                    out.assume_init()
-                },
-                % endfor
-                ${" |\n".join("{}(void)".format(prop.camel_case) for prop in unanimated)} => {
-                    void::unreachable(void)
-                },
-                Custom(ref self_value) => {
-                    let Custom(ref other_value) = *other else { unreachable!() };
-                    Custom(self_value.animate(other_value, procedure)?)
-                },
+            if let AnimationValue::Custom(ref self_value) = *self {
+                let AnimationValue::Custom(ref other_value) = *other else { unreachable!() };
+                return Ok(AnimationValue::Custom(self_value.animate(other_value, procedure)?));
             }
-        })
+            static ANIM_ANIMATE: [unsafe fn(
+                &AnimationValue,
+                &AnimationValue,
+                u16,
+                Procedure,
+            ) -> Result<AnimationValue, ()>;
+                super::property_counts::LONGHANDS] = [
+                % for prop in data.longhands:
+                % if prop.animatable and not prop.logical:
+                    % if prop.animation_type == "discrete":
+                    anim_animate_discrete_trampoline::<${prop.animated_type()}>,
+                    % else:
+                    anim_animate_interp_trampoline::<${prop.animated_type()}>,
+                    % endif
+                % else:
+                    anim_animate_unreachable,
+                % endif
+                % endfor
+            ];
+            (ANIM_ANIMATE[this_tag as usize])(self, other, this_tag, procedure)
+        }
     }
 }
-
-<%
-    nondiscrete = []
-    for prop in animated:
-        if prop.animation_type != "discrete":
-            nondiscrete.append(prop)
-%>
 
 impl ComputeSquaredDistance for AnimationValue {
     fn compute_squared_distance(&self, other: &Self) -> Result<SquaredDistance, ()> {
         unsafe {
-            use self::AnimationValue::*;
-
             let this_tag = *(self as *const _ as *const u16);
             let other_tag = *(other as *const _ as *const u16);
             if this_tag != other_tag {
                 panic!("Unexpected AnimationValue::compute_squared_distance call");
             }
-
-            match *self {
-                % for ty, props in groupby(nondiscrete, key=lambda x: x.animated_type()):
-                ${" |\n".join("{}(ref this)".format(prop.camel_case) for prop in props)} => {
-                    let other_repr =
-                        &*(other as *const _ as *const AnimationValueVariantRepr<${ty}>);
-
-                    this.compute_squared_distance(&other_repr.value)
-                }
-                % endfor
-                _ => Err(()),
+            if matches!(*self, AnimationValue::Custom(..)) {
+                return Err(());
             }
+            static ANIM_DISTANCE: [unsafe fn(
+                &AnimationValue,
+                &AnimationValue,
+            ) -> Result<SquaredDistance, ()>;
+                super::property_counts::LONGHANDS] = [
+                % for prop in data.longhands:
+                % if prop.animatable and not prop.logical and prop.animation_type != "discrete":
+                anim_distance_trampoline::<${prop.animated_type()}>,
+                % else:
+                anim_distance_none,
+                % endif
+                % endfor
+            ];
+            (ANIM_DISTANCE[this_tag as usize])(self, other)
         }
     }
 }
@@ -600,20 +772,22 @@ impl ComputeSquaredDistance for AnimationValue {
 impl ToAnimatedZero for AnimationValue {
     #[inline]
     fn to_animated_zero(&self) -> Result<Self, ()> {
-        match *self {
+        if matches!(*self, AnimationValue::Custom(..)) {
+            // TODO(bug 1869185): For some non-universal registered custom properties, it may make sense to implement this.
+            return Err(());
+        }
+        static ANIM_ZERO: [unsafe fn(&AnimationValue, u16) -> Result<AnimationValue, ()>;
+            super::property_counts::LONGHANDS] = [
             % for prop in data.longhands:
             % if prop.animatable and not prop.logical and prop.animation_type != "discrete":
-            AnimationValue::${prop.camel_case}(ref base) => {
-                Ok(AnimationValue::${prop.camel_case}(base.to_animated_zero()?))
-            },
+            anim_zero_trampoline::<${prop.animated_type()}>,
+            % else:
+            anim_zero_none,
             % endif
             % endfor
-            AnimationValue::Custom(..) => {
-                // TODO(bug 1869185): For some non-universal registered custom properties, it may make sense to implement this.
-                Err(())
-            },
-            _ => Err(()),
-        }
+        ];
+        let tag = unsafe { *(self as *const _ as *const u16) };
+        unsafe { (ANIM_ZERO[tag as usize])(self, tag) }
     }
 }
 

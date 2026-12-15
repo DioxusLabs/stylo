@@ -13,13 +13,15 @@ fn main() {
         "data.py",
         "helpers.mako.rs",
         "domain_props.mako.rs",
-        "properties.toml",
+        "longhands.toml",
+        "shorthands.toml",
     ] {
         println!("cargo:rerun-if-changed={}", props_dir.join(name).display());
     }
 
     let python = env::var("PYTHON3").unwrap_or_else(|_| "python3".to_string());
     let status = Command::new(&python)
+        .env("PYTHONDONTWRITEBYTECODE", "1")
         .arg(&script)
         .arg("servo")
         .arg("--mode=domain")

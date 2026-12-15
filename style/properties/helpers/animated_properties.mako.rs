@@ -105,17 +105,7 @@ unsafe fn write_anim_value<T>(tag: u16, value: T) -> AnimationValue {
     }
 }
 
-#[inline]
-unsafe fn write_decl_value<T>(tag: u16, value: T) -> PropertyDeclaration {
-    unsafe {
-        let mut out = mem::MaybeUninit::uninit();
-        ptr::write(
-            out.as_mut_ptr() as *mut super::PropertyDeclarationVariantRepr<T>,
-            super::PropertyDeclarationVariantRepr { tag, value },
-        );
-        out.assume_init()
-    }
-}
+use super::write_decl_value;
 
 unsafe fn anim_clone_unreachable(_: &AnimationValue, _: u16) -> AnimationValue {
     unsafe { debug_unreachable!() }
@@ -273,6 +263,64 @@ where
     }
 }
 
+% if engine == "servo":
+unsafe fn anim_field_always_equal(_: *const u8, _: *const u8) -> bool {
+    true
+}
+
+unsafe fn anim_field_eq_trampoline<T: PartialEq>(a: *const u8, b: *const u8) -> bool {
+    unsafe { *(a as *const T) == *(b as *const T) }
+}
+
+unsafe fn anim_from_computed_none(
+    _: *const u8,
+    _: u16,
+    _: &ComputedValues,
+) -> Option<AnimationValue> {
+    None
+}
+
+unsafe fn anim_from_computed_discrete<T: Clone>(
+    ptr: *const u8,
+    tag: u16,
+    _: &ComputedValues,
+) -> Option<AnimationValue> {
+    unsafe { Some(write_anim_value(tag, (&*(ptr as *const T)).clone())) }
+}
+
+unsafe fn anim_from_computed_interp<T: Clone + ToAnimatedValue>(
+    ptr: *const u8,
+    tag: u16,
+    style: &ComputedValues,
+) -> Option<AnimationValue> {
+    unsafe {
+        let computed = (&*(ptr as *const T)).clone();
+        let animated = computed.to_animated_value(&crate::values::animated::Context { style });
+        Some(write_anim_value(tag, animated))
+    }
+}
+
+unsafe fn anim_set_servo_unreachable(_: &AnimationValue, _: *mut u8) {
+    unreachable!()
+}
+
+unsafe fn anim_set_servo_discrete<T: Clone>(this: &AnimationValue, dst: *mut u8) {
+    unsafe {
+        let repr = &*(this as *const _ as *const AnimationValueVariantRepr<T>);
+        *(dst as *mut T) = repr.value.clone();
+    }
+}
+
+unsafe fn anim_set_servo_interp<T: ToAnimatedValue>(this: &AnimationValue, dst: *mut u8)
+where
+    T::AnimatedValue: Clone,
+{
+    unsafe {
+        let repr = &*(this as *const _ as *const AnimationValueVariantRepr<T::AnimatedValue>);
+        *(dst as *mut T) = ToAnimatedValue::from_animated_value(repr.value.clone());
+    }
+}
+% else:
 fn anim_always_equal(_: &ComputedValues, _: &ComputedValues) -> bool {
     true
 }
@@ -280,11 +328,7 @@ fn anim_always_equal(_: &ComputedValues, _: &ComputedValues) -> bool {
 fn anim_from_computed_none(_: &ComputedValues, _: &ComputedValues) -> Option<AnimationValue> {
     None
 }
-
-#[cfg(feature = "servo")]
-unsafe fn anim_set_servo_unreachable(_: &AnimationValue, _: &mut ComputedValues) {
-    unreachable!()
-}
+% endif
 
 unsafe fn anim_animate_unreachable(
     _: &AnimationValue,
@@ -602,6 +646,23 @@ impl AnimationValue {
             }
         };
 
+        % if engine == "servo":
+        static ANIM_EQUALS: [unsafe fn(*const u8, *const u8) -> bool;
+            super::property_counts::LONGHANDS] = [
+            % for prop in data.longhands:
+            % if prop.animatable and not prop.logical:
+            anim_field_eq_trampoline::<longhands::${prop.ident}::computed_value::T>,
+            % else:
+            anim_field_always_equal,
+            % endif
+            % endfor
+        ];
+        let Some(a) = (unsafe { super::try_computed_field_ptr(before, longhand) }) else {
+            return false;
+        };
+        let b = unsafe { super::computed_field_ptr(after, longhand) };
+        unsafe { !(ANIM_EQUALS[longhand as usize])(a, b) }
+        % else:
         static ANIM_EQUALS: [fn(&ComputedValues, &ComputedValues) -> bool;
             super::property_counts::LONGHANDS] = [
             % for prop in data.longhands:
@@ -613,6 +674,7 @@ impl AnimationValue {
             % endfor
         ];
         !(ANIM_EQUALS[longhand as usize])(before, after)
+        % endif
     }
 
     fn from_computed_values_for_longhand(
@@ -620,6 +682,27 @@ impl AnimationValue {
         source: &ComputedValues,
         anim_style: &ComputedValues,
     ) -> Option<Self> {
+        % if engine == "servo":
+        static ANIM_FROM_COMPUTED: [unsafe fn(
+            *const u8,
+            u16,
+            &ComputedValues,
+        ) -> Option<AnimationValue>; super::property_counts::LONGHANDS] = [
+            % for prop in data.longhands:
+            % if prop.animatable and not prop.logical:
+                % if prop.animation_type == "discrete":
+                anim_from_computed_discrete::<longhands::${prop.ident}::computed_value::T>,
+                % else:
+                anim_from_computed_interp::<longhands::${prop.ident}::computed_value::T>,
+                % endif
+            % else:
+                anim_from_computed_none,
+            % endif
+            % endfor
+        ];
+        let ptr = unsafe { super::try_computed_field_ptr(source, property) }?;
+        unsafe { (ANIM_FROM_COMPUTED[property as usize])(ptr, property as u16, anim_style) }
+        % else:
         static ANIM_FROM_COMPUTED: [fn(&ComputedValues, &ComputedValues) -> Option<AnimationValue>;
             super::property_counts::LONGHANDS] = [
             % for prop in data.longhands:
@@ -637,6 +720,7 @@ impl AnimationValue {
             % endfor
         ];
         (ANIM_FROM_COMPUTED[property as usize])(source, anim_style)
+        % endif
     }
 
     /// Get an AnimationValue for an declaration id from a given computed values.
@@ -672,27 +756,32 @@ impl AnimationValue {
             }
             return;
         }
-        static ANIM_SET_SERVO: [unsafe fn(&AnimationValue, &mut ComputedValues);
+        if let AnimationValue::Display(ref value) = *self {
+            let value: longhands::display::computed_value::T =
+                ToAnimatedValue::from_animated_value(value.clone());
+            style.mutate_box().set_display(value);
+            return;
+        }
+        static ANIM_SET_SERVO: [unsafe fn(&AnimationValue, *mut u8);
             super::property_counts::LONGHANDS] = [
             % for prop in data.longhands:
             % if prop.animatable and not prop.logical:
-            |this, style| unsafe {
-                let repr = &*(this as *const _ as *const AnimationValueVariantRepr<${prop.animated_type()}>);
                 % if prop.animation_type != "discrete":
-                let value: longhands::${prop.ident}::computed_value::T =
-                    ToAnimatedValue::from_animated_value(repr.value.clone());
+                anim_set_servo_interp::<longhands::${prop.ident}::computed_value::T>,
                 % else:
-                let value: longhands::${prop.ident}::computed_value::T = repr.value.clone();
+                anim_set_servo_discrete::<longhands::${prop.ident}::computed_value::T>,
                 % endif
-                style.mutate_${prop.style_struct.name_lower}().set_${prop.ident}(value);
-            },
             % else:
-            anim_set_servo_unreachable,
+                anim_set_servo_unreachable,
             % endif
             % endfor
         ];
         let tag = unsafe { *(self as *const _ as *const u16) };
-        unsafe { (ANIM_SET_SERVO[tag as usize])(self, style) }
+        let id = unsafe { *(&tag as *const u16 as *const LonghandId) };
+        unsafe {
+            let dst = super::computed_field_mut_ptr(style, id);
+            (ANIM_SET_SERVO[tag as usize])(self, dst);
+        }
     }
 }
 

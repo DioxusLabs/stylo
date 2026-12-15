@@ -102,14 +102,83 @@ size_of_test!(PropertyDeclaration, 32);
 #[repr(C)]
 struct PropertyDeclarationVariantRepr<T> {
     tag: u16,
-    value: T
+    value: T,
+}
+
+#[inline]
+unsafe fn write_decl_value<T>(tag: u16, value: T) -> PropertyDeclaration {
+    unsafe {
+        let mut out = mem::MaybeUninit::uninit();
+        ptr::write(
+            out.as_mut_ptr() as *mut PropertyDeclarationVariantRepr<T>,
+            PropertyDeclarationVariantRepr { tag, value },
+        );
+        out.assume_init()
+    }
+}
+
+unsafe fn decl_clone_unreachable(_: &PropertyDeclaration, _: u16) -> PropertyDeclaration {
+    unsafe { debug_unreachable!() }
+}
+
+unsafe fn decl_clone_trampoline<T: Clone>(
+    this: &PropertyDeclaration,
+    tag: u16,
+) -> PropertyDeclaration {
+    unsafe {
+        let repr = &*(this as *const _ as *const PropertyDeclarationVariantRepr<T>);
+        write_decl_value(tag, repr.value.clone())
+    }
+}
+
+unsafe fn decl_eq_trampoline<T: PartialEq>(
+    a: &PropertyDeclaration,
+    b: &PropertyDeclaration,
+) -> bool {
+    unsafe {
+        let a = &*(a as *const _ as *const PropertyDeclarationVariantRepr<T>);
+        let b = &*(b as *const _ as *const PropertyDeclarationVariantRepr<T>);
+        a.value == b.value
+    }
+}
+
+unsafe fn decl_size_of_zero(_: &PropertyDeclaration, _: &mut MallocSizeOfOps) -> usize {
+    0
+}
+
+unsafe fn decl_size_of_trampoline<T: MallocSizeOf>(
+    this: &PropertyDeclaration,
+    ops: &mut MallocSizeOfOps,
+) -> usize {
+    unsafe {
+        let repr = &*(this as *const _ as *const PropertyDeclarationVariantRepr<T>);
+        repr.value.size_of(ops)
+    }
+}
+
+unsafe fn decl_to_css_trampoline<T: ToCss>(
+    this: &PropertyDeclaration,
+    dest: &mut CssStringWriter,
+) -> fmt::Result {
+    unsafe {
+        let repr = &*(this as *const _ as *const PropertyDeclarationVariantRepr<T>);
+        let mut dest = CssWriter::new(dest);
+        repr.value.to_css(&mut dest)
+    }
+}
+
+unsafe fn decl_to_typed_trampoline<T: ToTyped>(
+    this: &PropertyDeclaration,
+) -> Option<TypedValueList> {
+    unsafe {
+        let repr = &*(this as *const _ as *const PropertyDeclarationVariantRepr<T>);
+        repr.value.to_typed_value_list()
+    }
 }
 
 impl Clone for PropertyDeclaration {
     #[inline]
     fn clone(&self) -> Self {
-        use self::PropertyDeclaration::*;
-
         <%
             [copy, others] = [list(g) for _, g in groupby(data.declaration_variants, key=lambda x: not x["copy"])]
         %>
@@ -151,43 +220,30 @@ impl Clone for PropertyDeclaration {
             % endfor
         }
 
-        match *self {
-            ${" |\n".join("{}(..)".format(v["name"]) for v in copy)} => {
-                unsafe { debug_unreachable!() }
-            }
-            % for ty, vs in groupby(others, key=lambda x: x["type"]):
-            <%
-                vs = list(vs)
-            %>
-            % if len(vs) == 1:
-            ${vs[0]["name"]}(ref value) => {
-                ${vs[0]["name"]}(value.clone())
-            }
+        self.clone_non_copy(self_tag)
+    }
+}
+
+impl PropertyDeclaration {
+    #[inline(never)]
+    fn clone_non_copy(&self, self_tag: u16) -> Self {
+        static DECL_CLONE: [unsafe fn(&PropertyDeclaration, u16) -> PropertyDeclaration;
+            ${len(data.declaration_variants)}] = [
+            % for v in data.declaration_variants:
+            % if v["copy"]:
+            decl_clone_unreachable,
             % else:
-            ${" |\n".join("{}(ref value)".format(v["name"]) for v in vs)} => {
-                unsafe {
-                    let mut out = mem::MaybeUninit::uninit();
-                    ptr::write(
-                        out.as_mut_ptr() as *mut PropertyDeclarationVariantRepr<${ty}>,
-                        PropertyDeclarationVariantRepr {
-                            tag: *(self as *const _ as *const u16),
-                            value: value.clone(),
-                        },
-                    );
-                    out.assume_init()
-                }
-            }
+            decl_clone_trampoline::<${v["type"]}>,
             % endif
             % endfor
-        }
+        ];
+        unsafe { (DECL_CLONE[self_tag as usize])(self, self_tag) }
     }
 }
 
 impl PartialEq for PropertyDeclaration {
     #[inline]
     fn eq(&self, other: &Self) -> bool {
-        use self::PropertyDeclaration::*;
-
         unsafe {
             let this_repr =
                 &*(self as *const _ as *const PropertyDeclarationVariantRepr<()>);
@@ -196,31 +252,38 @@ impl PartialEq for PropertyDeclaration {
             if this_repr.tag != other_repr.tag {
                 return false;
             }
-            match *self {
-                % for ty, vs in groupby(data.declaration_variants, key=lambda x: x["type"]):
-                ${" |\n".join("{}(ref this)".format(v["name"]) for v in vs)} => {
-                    let other_repr =
-                        &*(other as *const _ as *const PropertyDeclarationVariantRepr<${ty}>);
-                    *this == other_repr.value
-                }
-                % endfor
-            }
+            self.eq_same_tag(other, this_repr.tag)
         }
     }
 }
 
-impl MallocSizeOf for PropertyDeclaration {
-    #[inline]
-    fn size_of(&self, ops: &mut MallocSizeOfOps) -> usize {
-        use self::PropertyDeclaration::*;
-
-        match *self {
-            % for ty, vs in groupby(data.declaration_variants, key=lambda x: x["type"]):
-            ${" | ".join("{}(ref value)".format(v["name"]) for v in vs)} => {
-                value.size_of(ops)
-            }
+impl PropertyDeclaration {
+    #[inline(never)]
+    unsafe fn eq_same_tag(&self, other: &Self, tag: u16) -> bool {
+        static DECL_EQ: [unsafe fn(&PropertyDeclaration, &PropertyDeclaration) -> bool;
+            ${len(data.declaration_variants)}] = [
+            % for v in data.declaration_variants:
+            decl_eq_trampoline::<${v["type"]}>,
             % endfor
-        }
+        ];
+        unsafe { (DECL_EQ[tag as usize])(self, other) }
+    }
+}
+
+impl MallocSizeOf for PropertyDeclaration {
+    fn size_of(&self, ops: &mut MallocSizeOfOps) -> usize {
+        static DECL_SIZE_OF: [unsafe fn(&PropertyDeclaration, &mut MallocSizeOfOps) -> usize;
+            ${len(data.declaration_variants)}] = [
+            % for v in data.declaration_variants:
+            % if engine == "servo" and v["type"] == "crate::values::specified::FontFamily":
+            decl_size_of_zero,
+            % else:
+            decl_size_of_trampoline::<${v["type"]}>,
+            % endif
+            % endfor
+        ];
+        let tag = unsafe { (*(self as *const _ as *const PropertyDeclarationVariantRepr<()>)).tag };
+        unsafe { (DECL_SIZE_OF[tag as usize])(self, ops) }
     }
 }
 
@@ -258,29 +321,26 @@ impl PropertyDeclaration {
     /// accidentally monomorphizing this large function multiple times for
     /// different writers.
     pub fn to_css(&self, dest: &mut CssStringWriter) -> fmt::Result {
-        use self::PropertyDeclaration::*;
-
-        let mut dest = CssWriter::new(dest);
-        match *self {
-            % for ty, vs in groupby(data.declaration_variants, key=lambda x: x["type"]):
-            ${" | ".join("{}(ref value)".format(v["name"]) for v in vs)} => {
-                value.to_css(&mut dest)
-            }
+        static DECL_TO_CSS: [unsafe fn(&PropertyDeclaration, &mut CssStringWriter) -> fmt::Result;
+            ${len(data.declaration_variants)}] = [
+            % for v in data.declaration_variants:
+            decl_to_css_trampoline::<${v["type"]}>,
             % endfor
-        }
+        ];
+        let tag = unsafe { (*(self as *const _ as *const PropertyDeclarationVariantRepr<()>)).tag };
+        unsafe { (DECL_TO_CSS[tag as usize])(self, dest) }
     }
 
     /// Like the method on ToTyped.
     pub fn to_typed_value_list(&self) -> Option<TypedValueList> {
-        use self::PropertyDeclaration::*;
-
-        match *self {
-            % for ty, vs in groupby(data.declaration_variants, key=lambda x: x["type"]):
-            ${" | ".join("{}(ref value)".format(v["name"]) for v in vs)} => {
-                value.to_typed_value_list()
-            }
+        static DECL_TO_TYPED: [unsafe fn(&PropertyDeclaration) -> Option<TypedValueList>;
+            ${len(data.declaration_variants)}] = [
+            % for v in data.declaration_variants:
+            decl_to_typed_trampoline::<${v["type"]}>,
             % endfor
-        }
+        ];
+        let tag = unsafe { (*(self as *const _ as *const PropertyDeclarationVariantRepr<()>)).tag };
+        unsafe { (DECL_TO_TYPED[tag as usize])(self) }
     }
 
     /// Returns the color value of a given property, for high-contrast-mode tweaks.
@@ -1657,6 +1717,160 @@ pub struct ComputedValues {
     pseudo: Option<PseudoElement>,
 }
 
+% if engine == "servo":
+#[derive(Clone, Copy)]
+struct ComputedFieldLoc {
+    struct_idx: u8,
+    offset: u32,
+}
+
+#[inline]
+fn computed_style_struct_ptr(style: &ComputedValues, struct_idx: u8) -> *const u8 {
+    match struct_idx {
+        % for i, style_struct in enumerate(data.active_style_structs()):
+        ${i} => style.get_${style_struct.name_lower}() as *const style_structs::${style_struct.name} as *const u8,
+        % endfor
+        _ => unsafe { debug_unreachable!() },
+    }
+}
+
+#[inline]
+fn computed_style_struct_mut_ptr(style: &mut ComputedValues, struct_idx: u8) -> *mut u8 {
+    match struct_idx {
+        % for i, style_struct in enumerate(data.active_style_structs()):
+        ${i} => style.mutate_${style_struct.name_lower}() as *mut style_structs::${style_struct.name} as *mut u8,
+        % endfor
+        _ => unsafe { debug_unreachable!() },
+    }
+}
+
+<%
+    style_struct_indices = {s.name: i for i, s in enumerate(data.active_style_structs())}
+%>
+static COMPUTED_FIELD_LOC: [ComputedFieldLoc; property_counts::LONGHANDS] = [
+    % for prop in data.longhands:
+    % if not prop.logical:
+    ComputedFieldLoc {
+        struct_idx: ${style_struct_indices[prop.style_struct.name]},
+        offset: core::mem::offset_of!(style_structs::${prop.style_struct.name}, ${prop.ident}) as u32,
+    },
+    % else:
+    ComputedFieldLoc { struct_idx: u8::MAX, offset: 0 },
+    % endif
+    % endfor
+];
+
+#[inline]
+unsafe fn computed_field_ptr(style: &ComputedValues, id: LonghandId) -> *const u8 {
+    let loc = COMPUTED_FIELD_LOC[id as usize];
+    unsafe { computed_style_struct_ptr(style, loc.struct_idx).add(loc.offset as usize) }
+}
+
+#[inline]
+unsafe fn try_computed_field_ptr(style: &ComputedValues, id: LonghandId) -> Option<*const u8> {
+    let loc = COMPUTED_FIELD_LOC[id as usize];
+    if loc.struct_idx == u8::MAX {
+        return None;
+    }
+    Some(unsafe { computed_style_struct_ptr(style, loc.struct_idx).add(loc.offset as usize) })
+}
+
+#[inline]
+unsafe fn computed_field_mut_ptr(style: &mut ComputedValues, id: LonghandId) -> *mut u8 {
+    let loc = COMPUTED_FIELD_LOC[id as usize];
+    unsafe { computed_style_struct_mut_ptr(style, loc.struct_idx).add(loc.offset as usize) }
+}
+
+unsafe fn computed_or_resolved_value_unreachable(
+    _: *const u8,
+    _: LonghandId,
+    _: Option<&mut resolved::Context>,
+    _: &mut CssStringWriter,
+) -> fmt::Result {
+    unsafe { debug_unreachable!() }
+}
+
+unsafe fn computed_or_resolved_value_trampoline<T: ToResolvedValue + ToCss + Clone>(
+    ptr: *const u8,
+    property_id: LonghandId,
+    context: Option<&mut resolved::Context>,
+    dest: &mut CssStringWriter,
+) -> fmt::Result
+where
+    T::ResolvedValue: ToCss,
+{
+    let val = unsafe { &*(ptr as *const T) };
+    let mut dest = CssWriter::new(dest);
+    if let Some(c) = context {
+        c.current_longhand = Some(property_id);
+        val.clone().to_resolved_value(c).to_css(&mut dest)
+    } else {
+        val.to_css(&mut dest)
+    }
+}
+
+unsafe fn computed_to_typed_unreachable(_: *const u8) -> Option<TypedValueList> {
+    unsafe { debug_unreachable!() }
+}
+
+unsafe fn computed_to_typed_trampoline<T: ToTyped>(
+    ptr: *const u8,
+) -> Option<TypedValueList> {
+    unsafe { (&*(ptr as *const T)).to_typed_value_list() }
+}
+
+unsafe fn computed_or_resolved_decl_unreachable(
+    _: *const u8,
+    _: LonghandId,
+    _: LonghandId,
+    _: Option<&mut resolved::Context>,
+) -> PropertyDeclaration {
+    unsafe { debug_unreachable!() }
+}
+
+unsafe fn computed_or_resolved_decl_trampoline<Base: ToComputedValue>(
+    ptr: *const u8,
+    property_id: LonghandId,
+    physical_id: LonghandId,
+    context: Option<&mut resolved::Context>,
+) -> PropertyDeclaration
+where
+    Base::ComputedValue: ToResolvedValue + Clone,
+{
+    let val = unsafe { &*(ptr as *const Base::ComputedValue) };
+    let specified = if let Some(c) = context {
+        c.current_longhand = Some(physical_id);
+        let resolved = val.clone().to_resolved_value(c);
+        let computed = <Base::ComputedValue as ToResolvedValue>::from_resolved_value(resolved);
+        Base::from_computed_value(&computed)
+    } else {
+        Base::from_computed_value(val)
+    };
+    unsafe { write_decl_value(property_id as u16, specified) }
+}
+
+unsafe fn computed_or_resolved_decl_trampoline_boxed<Base: ToComputedValue>(
+    ptr: *const u8,
+    property_id: LonghandId,
+    physical_id: LonghandId,
+    context: Option<&mut resolved::Context>,
+) -> PropertyDeclaration
+where
+    Base::ComputedValue: ToResolvedValue + Clone,
+{
+    let val = unsafe { &*(ptr as *const Base::ComputedValue) };
+    let specified = if let Some(c) = context {
+        c.current_longhand = Some(physical_id);
+        let resolved = val.clone().to_resolved_value(c);
+        let computed = <Base::ComputedValue as ToResolvedValue>::from_resolved_value(resolved);
+        Base::from_computed_value(&computed)
+    } else {
+        Base::from_computed_value(val)
+    };
+    unsafe { write_decl_value(property_id as u16, Box::new(specified)) }
+}
+% endif
+
 impl ComputedValues {
     /// Returns the pseudo-element that this style represents.
     #[cfg(feature = "servo")]
@@ -1740,8 +1954,28 @@ impl ComputedValues {
         context: Option<&mut resolved::Context>,
         dest: &mut CssStringWriter,
     ) -> fmt::Result {
-        let mut dest = CssWriter::new(dest);
         let property_id = property_id.to_physical(self.writing_mode);
+        % if engine == "servo":
+        static COMPUTED_OR_RESOLVED_VALUE: [unsafe fn(
+            *const u8,
+            LonghandId,
+            Option<&mut resolved::Context>,
+            &mut CssStringWriter,
+        ) -> fmt::Result; property_counts::LONGHANDS] = [
+            % for prop in data.longhands:
+            % if not prop.logical:
+            computed_or_resolved_value_trampoline::<longhands::${prop.ident}::computed_value::T>,
+            % else:
+            computed_or_resolved_value_unreachable,
+            % endif
+            % endfor
+        ];
+        unsafe {
+            let ptr = computed_field_ptr(self, property_id);
+            (COMPUTED_OR_RESOLVED_VALUE[property_id as usize])(ptr, property_id, context, dest)
+        }
+        % else:
+        let mut dest = CssWriter::new(dest);
         match property_id {
             % for specified_type, props in groupby(data.longhands, key=lambda x: x.specified_type()):
             <% props = list(props) %>
@@ -1763,6 +1997,7 @@ impl ComputedValues {
             }
             % endfor
         }
+        % endif
     }
 
     /// Returns the computed value of the given longhand as a
@@ -1772,6 +2007,22 @@ impl ComputedValues {
         property_id: LonghandId,
     ) -> Option<TypedValueList> {
         let property_id = property_id.to_physical(self.writing_mode);
+        % if engine == "servo":
+        static COMPUTED_TO_TYPED: [unsafe fn(*const u8) -> Option<TypedValueList>;
+            property_counts::LONGHANDS] = [
+            % for prop in data.longhands:
+            % if not prop.logical:
+            computed_to_typed_trampoline::<longhands::${prop.ident}::computed_value::T>,
+            % else:
+            computed_to_typed_unreachable,
+            % endif
+            % endfor
+        ];
+        unsafe {
+            let ptr = computed_field_ptr(self, property_id);
+            (COMPUTED_TO_TYPED[property_id as usize])(ptr)
+        }
+        % else:
         match property_id {
             % for specified_type, props in groupby(data.longhands, key=lambda x: x.specified_type()):
             <% props = list(props) %>
@@ -1788,6 +2039,7 @@ impl ComputedValues {
             }
             % endfor
         }
+        % endif
     }
 
     /// Returns the given longhand's resolved value as a property declaration.
@@ -1797,6 +2049,35 @@ impl ComputedValues {
         context: Option<&mut resolved::Context>,
     ) -> PropertyDeclaration {
         let physical_property_id = property_id.to_physical(self.writing_mode);
+        % if engine == "servo":
+        static COMPUTED_OR_RESOLVED_DECL: [unsafe fn(
+            *const u8,
+            LonghandId,
+            LonghandId,
+            Option<&mut resolved::Context>,
+        ) -> PropertyDeclaration; property_counts::LONGHANDS] = [
+            % for prop in data.longhands:
+            % if not prop.logical:
+                % if prop.boxed:
+                computed_or_resolved_decl_trampoline_boxed::<${prop.base_type()}>,
+                % else:
+                computed_or_resolved_decl_trampoline::<${prop.base_type()}>,
+                % endif
+            % else:
+            computed_or_resolved_decl_unreachable,
+            % endif
+            % endfor
+        ];
+        unsafe {
+            let ptr = computed_field_ptr(self, physical_property_id);
+            (COMPUTED_OR_RESOLVED_DECL[physical_property_id as usize])(
+                ptr,
+                property_id,
+                physical_property_id,
+                context,
+            )
+        }
+        % else:
         match physical_property_id {
             % for specified_type, props in groupby(data.longhands, key=lambda x: x.specified_type()):
             <% props = list(props) %>
@@ -1836,6 +2117,7 @@ impl ComputedValues {
             }
             % endfor
         }
+        % endif
     }
 
     /// Resolves the currentColor keyword.

@@ -173,7 +173,7 @@ impl TrackRepeat<LengthPercentage, Integer> {
                                     },
                                     TrackSize::FitContent(_) => false,
                                 };
-                                if is_auto && is_flexible {
+                                if is_auto && (is_flexible || !allow_intrinsic_auto_repeat()) {
                                     return Err(ParseError::custom(
                                         StyleParseErrorKind::UnspecifiedError,
                                     ));
@@ -273,6 +273,14 @@ impl Parse for TrackList<LengthPercentage, Integer> {
             line_names: names.into(),
         })
     }
+}
+
+#[inline]
+fn allow_intrinsic_auto_repeat() -> bool {
+    crate::pref!(
+        "layout.css.grid-intrinsic-auto-repeat.enabled",
+        gecko = false
+    )
 }
 
 #[inline]

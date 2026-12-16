@@ -40,6 +40,7 @@
 "layout.css.font-variant-emoji.enabled" = false
 "layout.css.font-variations.enabled" = false
 "layout.css.forced-color-adjust.enabled" = false
+"layout.css.grid-intrinsic-auto-repeat.enabled" = false
 "layout.css.grid-template-subgrid-value.enabled" = false
 "layout.css.has-selector.enabled" = false
 "layout.css.hyphens.enabled" = false

@@ -8,9 +8,13 @@
 
 use crate::derives::*;
 use crate::parser::{Parse, ParserContext};
+use crate::values::computed::{Context, ToComputedValue};
 use cssparser::Parser;
 use std::fmt::{self, Write};
 use style_traits::{CssWriter, KeywordsCollectFn, ParseError, SpecifiedValueInfo, ToCss};
+
+#[cfg(all(test, feature = "servo"))]
+mod tests;
 
 /// Constants shared by multiple CSS Box Alignment properties
 #[derive(
@@ -22,7 +26,6 @@ use style_traits::{CssWriter, KeywordsCollectFn, ParseError, SpecifiedValueInfo,
     MallocSizeOf,
     PartialEq,
     Serialize,
-    ToComputedValue,
     ToResolvedValue,
     ToShmem,
 )]
@@ -67,6 +70,10 @@ bitflags! {
         const SPACE_EVENLY = 16;
         /// `anchor-center`
         const ANCHOR_CENTER = 17;
+        /// 'flow-start'
+        const FLOW_START = 18;
+        /// 'flow-end'
+        const FLOW_END = 19;
 
         // Additional flags stored in the upper bits:
         /// 'legacy' (mutually exclusive w. SAFE & UNSAFE)
@@ -82,9 +89,18 @@ bitflags! {
 }
 
 impl AlignFlags {
-    /// Returns the enumeration value stored in the lower 5 bits.
+    /// Returns the alignment value for layout, treating the flow and flex spellings as aliases.
     #[inline]
     pub fn value(&self) -> Self {
+        match self.keyword() {
+            Self::FLOW_START => Self::FLEX_START,
+            Self::FLOW_END => Self::FLEX_END,
+            value => value,
+        }
+    }
+
+    #[inline]
+    fn keyword(&self) -> Self {
         *self & !AlignFlags::FLAG_BITS
     }
 
@@ -102,13 +118,32 @@ impl AlignFlags {
     }
 }
 
+impl ToComputedValue for AlignFlags {
+    type ComputedValue = Self;
+
+    #[inline]
+    fn to_computed_value(&self, _: &Context) -> Self {
+        let value = match self.value() {
+            Self::FLEX_START if flow_alignment_enabled() => Self::FLOW_START,
+            Self::FLEX_END if flow_alignment_enabled() => Self::FLOW_END,
+            value => value,
+        };
+        self.with_value(value)
+    }
+
+    #[inline]
+    fn from_computed_value(computed: &Self) -> Self {
+        *computed
+    }
+}
+
 impl ToCss for AlignFlags {
     fn to_css<W>(&self, dest: &mut CssWriter<W>) -> fmt::Result
     where
         W: Write,
     {
         let flags = self.flags();
-        let value = self.value();
+        let value = self.keyword();
         match flags {
             AlignFlags::LEGACY => {
                 dest.write_str("legacy")?;
@@ -131,6 +166,8 @@ impl ToCss for AlignFlags {
             AlignFlags::END => "end",
             AlignFlags::FLEX_START => "flex-start",
             AlignFlags::FLEX_END => "flex-end",
+            AlignFlags::FLOW_START => "flow-start",
+            AlignFlags::FLOW_END => "flow-end",
             AlignFlags::CENTER => "center",
             AlignFlags::LEFT => "left",
             AlignFlags::RIGHT => "right",
@@ -171,7 +208,6 @@ pub enum AxisDirection {
     MallocSizeOf,
     PartialEq,
     Serialize,
-    ToComputedValue,
     ToCss,
     ToResolvedValue,
     ToShmem,
@@ -262,6 +298,8 @@ impl ContentDistribution {
             "end" => AlignFlags::END,
             "flex-start" => AlignFlags::FLEX_START,
             "flex-end" => AlignFlags::FLEX_END,
+            "flow-start" if flow_alignment_enabled() => AlignFlags::FLOW_START,
+            "flow-end" if flow_alignment_enabled() => AlignFlags::FLOW_END,
             "center" => AlignFlags::CENTER,
             "left" if axis == AxisDirection::Inline => AlignFlags::LEFT,
             "right" if axis == AxisDirection::Inline => AlignFlags::RIGHT,
@@ -273,6 +311,20 @@ impl ContentDistribution {
     }
 }
 
+impl ToComputedValue for ContentDistribution {
+    type ComputedValue = Self;
+
+    #[inline]
+    fn to_computed_value(&self, context: &Context) -> Self {
+        Self::new(self.primary.to_computed_value(context))
+    }
+
+    #[inline]
+    fn from_computed_value(computed: &Self) -> Self {
+        *computed
+    }
+}
+
 impl SpecifiedValueInfo for ContentDistribution {
     fn collect_completion_keywords(f: KeywordsCollectFn) {
         f(&["normal"]);
@@ -280,6 +332,7 @@ impl SpecifiedValueInfo for ContentDistribution {
         list_content_distribution_keywords(f);
         list_overflow_position_keywords(f);
         f(&["start", "end", "flex-start", "flex-end", "center"]);
+        list_flow_alignment_keywords(f);
         f(&["left", "right"]); // inline-axis only
     }
 }
@@ -298,7 +351,6 @@ impl SpecifiedValueInfo for ContentDistribution {
     MallocSizeOf,
     PartialEq,
     Serialize,
-    ToComputedValue,
     ToCss,
     ToResolvedValue,
     ToShmem,
@@ -371,11 +423,13 @@ impl SelfAlignment {
     /// Performs a flip of the position, that is, for self-start we return self-end, for left
     /// we return right, etc.
     pub fn flip_position(self) -> Self {
-        let flipped_value = match self.0.value() {
+        let flipped_value = match self.0.keyword() {
             AlignFlags::START => AlignFlags::END,
             AlignFlags::END => AlignFlags::START,
             AlignFlags::FLEX_START => AlignFlags::FLEX_END,
             AlignFlags::FLEX_END => AlignFlags::FLEX_START,
+            AlignFlags::FLOW_START => AlignFlags::FLOW_END,
+            AlignFlags::FLOW_END => AlignFlags::FLOW_START,
             AlignFlags::LEFT => AlignFlags::RIGHT,
             AlignFlags::RIGHT => AlignFlags::LEFT,
             AlignFlags::SELF_START => AlignFlags::SELF_END,
@@ -406,6 +460,20 @@ impl SelfAlignment {
     }
 }
 
+impl ToComputedValue for SelfAlignment {
+    type ComputedValue = Self;
+
+    #[inline]
+    fn to_computed_value(&self, context: &Context) -> Self {
+        Self(self.0.to_computed_value(context))
+    }
+
+    #[inline]
+    fn from_computed_value(computed: &Self) -> Self {
+        *computed
+    }
+}
+
 impl SpecifiedValueInfo for SelfAlignment {
     fn collect_completion_keywords(f: KeywordsCollectFn) {
         // TODO: This technically lists left/right for align-self. Not amazing but also not sure
@@ -428,7 +496,6 @@ impl SpecifiedValueInfo for SelfAlignment {
     MallocSizeOf,
     PartialEq,
     Serialize,
-    ToComputedValue,
     ToCss,
     ToResolvedValue,
     ToShmem,
@@ -484,6 +551,20 @@ impl ItemPlacement {
             .unwrap_or(AlignFlags::empty());
         let self_position = parse_self_position(input, axis, AllowAnchorCenter::No)?;
         Ok(ItemPlacement(self_position | overflow))
+    }
+}
+
+impl ToComputedValue for ItemPlacement {
+    type ComputedValue = Self;
+
+    #[inline]
+    fn to_computed_value(&self, context: &Context) -> Self {
+        Self(self.0.to_computed_value(context))
+    }
+
+    #[inline]
+    fn from_computed_value(computed: &Self) -> Self {
+        *computed
     }
 }
 
@@ -629,6 +710,17 @@ enum AllowAnchorCenter {
     Yes,
 }
 
+#[inline]
+fn flow_alignment_enabled() -> bool {
+    crate::pref!("layout.css.flow-relative-alignment.enabled", gecko = false)
+}
+
+fn list_flow_alignment_keywords(f: KeywordsCollectFn) {
+    if flow_alignment_enabled() {
+        f(&["flow-start", "flow-end"]);
+    }
+}
+
 // <self-position> | left | right in the inline axis.
 fn parse_self_position(
     input: &mut Parser,
@@ -642,6 +734,8 @@ fn parse_self_position(
         "end" => AlignFlags::END,
         "flex-start" => AlignFlags::FLEX_START,
         "flex-end" => AlignFlags::FLEX_END,
+        "flow-start" if flow_alignment_enabled() => AlignFlags::FLOW_START,
+        "flow-end" if flow_alignment_enabled() => AlignFlags::FLOW_END,
         "center" => AlignFlags::CENTER,
         "self-start" => AlignFlags::SELF_START,
         "self-end" => AlignFlags::SELF_END,
@@ -666,6 +760,7 @@ fn list_self_position_keywords(f: KeywordsCollectFn, axis: AxisDirection) {
         "self-start",
         "self-end",
     ]);
+    list_flow_alignment_keywords(f);
 
     if crate::pref!("layout.css.anchor-positioning.enabled", gecko = true) {
         f(&["anchor-center"]);

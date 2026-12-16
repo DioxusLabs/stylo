@@ -32,6 +32,7 @@
 "layout.css.first-line.enabled" = false
 "layout.css.fit-content-function.enabled" = true
 "layout.css.flexbox-balance.enabled" = false
+"layout.css.flow-relative-alignment.enabled" = false
 "layout.css.font-palette.enabled" = false
 "layout.css.font-size-adjust.enabled" = false
 "layout.css.font-synthesis.enabled" = false

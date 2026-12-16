@@ -329,7 +329,9 @@ impl SpecifiedValueInfo for ContentDistribution {
         list_content_distribution_keywords(f);
         list_overflow_position_keywords(f);
         f(&["start", "end", "flex-start", "flex-end", "center"]);
-        list_flow_alignment_keywords(f);
+        if flow_alignment_enabled() {
+            f(&["flow-start", "flow-end"]);
+        }
         f(&["left", "right"]); // inline-axis only
     }
 }
@@ -712,12 +714,6 @@ fn flow_alignment_enabled() -> bool {
     crate::pref!("layout.css.flow-alignment.enabled", gecko = false)
 }
 
-fn list_flow_alignment_keywords(f: KeywordsCollectFn) {
-    if flow_alignment_enabled() {
-        f(&["flow-start", "flow-end"]);
-    }
-}
-
 // <self-position> | left | right in the inline axis.
 fn parse_self_position(
     input: &mut Parser,
@@ -757,7 +753,9 @@ fn list_self_position_keywords(f: KeywordsCollectFn, axis: AxisDirection) {
         "self-start",
         "self-end",
     ]);
-    list_flow_alignment_keywords(f);
+    if flow_alignment_enabled() {
+        f(&["flow-start", "flow-end"]);
+    }
 
     if crate::pref!("layout.css.anchor-positioning.enabled", gecko = true) {
         f(&["anchor-center"]);

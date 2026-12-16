@@ -163,8 +163,17 @@ impl TrackRepeat<LengthPercentage, Integer> {
                         current_names = input.try_parse(parse_line_names).unwrap_or_default();
                         if let Ok(track_size) = input.try_parse(|i| TrackSize::parse(context, i)) {
                             if !track_size.is_fixed() {
-                                if is_auto {
-                                    // should be <fixed-size> for <auto-repeat>
+                                // css-grid-3 allows intrinsically sized tracks in
+                                // <auto-repeat>, but still not flexible ones.
+                                let is_flexible = match track_size {
+                                    TrackSize::Breadth(ref b) => matches!(b, TrackBreadth::Flex(_)),
+                                    TrackSize::Minmax(ref min, ref max) => {
+                                        matches!(min, TrackBreadth::Flex(_))
+                                            || matches!(max, TrackBreadth::Flex(_))
+                                    },
+                                    TrackSize::FitContent(_) => false,
+                                };
+                                if is_auto && is_flexible {
                                     return Err(ParseError::custom(
                                         StyleParseErrorKind::UnspecifiedError,
                                     ));
@@ -393,5 +402,58 @@ impl Parse for LineNameList<Integer> {
             expanded_line_names_length,
             line_names: line_names.into(),
         })
+    }
+}
+
+#[cfg(all(test, feature = "servo"))]
+mod tests {
+    use super::*;
+    use crate::context::QuirksMode;
+    use crate::stylesheets::{Origin, UrlExtraData};
+    use style_traits::ParsingMode;
+
+    fn parses(css: &str) -> bool {
+        let url_data = UrlExtraData::from(::url::Url::parse("about:blank").unwrap());
+        let context = ParserContext::new(
+            Origin::Author,
+            &url_data,
+            None,
+            ParsingMode::DEFAULT,
+            QuirksMode::NoQuirks,
+            Default::default(),
+            None,
+            None,
+            Default::default(),
+        );
+        Parser::new(css)
+            .parse_entirely(|i| TrackList::parse(&context, i))
+            .is_ok()
+    }
+
+    #[test]
+    fn auto_repeat_accepts_intrinsic_track_sizes() {
+        for css in [
+            "repeat(auto-fill, 100px)",
+            "repeat(auto-fill, minmax(100px, 1fr))",
+            "repeat(auto-fill, auto)",
+            "repeat(auto-fit, min-content)",
+            "repeat(auto-fill, max-content)",
+            "repeat(auto-fill, fit-content(100px))",
+            "repeat(auto-fill, minmax(min-content, max-content))",
+            "repeat(auto-fill, [a] auto [b] 100px [c])",
+        ] {
+            assert!(parses(css), "{css} should parse");
+        }
+    }
+
+    #[test]
+    fn auto_repeat_rejects_flexible_track_sizes() {
+        for css in [
+            "repeat(auto-fill, 1fr)",
+            "repeat(auto-fill, minmax(auto, 1fr))",
+            "repeat(auto-fill, auto 1fr)",
+        ] {
+            assert!(!parses(css), "{css} should not parse");
+        }
     }
 }

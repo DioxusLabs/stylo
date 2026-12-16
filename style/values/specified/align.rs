@@ -91,18 +91,9 @@ bitflags! {
 }
 
 impl AlignFlags {
-    /// Returns the alignment value for layout, treating the flow and flex spellings as aliases.
+    /// Returns the enumeration value stored in the lower 5 bits.
     #[inline]
     pub fn value(&self) -> Self {
-        match self.keyword() {
-            Self::FLOW_START => Self::FLEX_START,
-            Self::FLOW_END => Self::FLEX_END,
-            value => value,
-        }
-    }
-
-    #[inline]
-    fn keyword(&self) -> Self {
         *self & !AlignFlags::FLAG_BITS
     }
 
@@ -126,8 +117,20 @@ impl ToComputedValue for AlignFlags {
     #[inline]
     fn to_computed_value(&self, _: &Context) -> Self {
         let value = match self.value() {
-            Self::FLEX_START if flow_alignment_enabled() => Self::FLOW_START,
-            Self::FLEX_END if flow_alignment_enabled() => Self::FLOW_END,
+            Self::FLEX_START | Self::FLOW_START => {
+                if flow_alignment_enabled() {
+                    Self::FLOW_START
+                } else {
+                    Self::FLEX_START
+                }
+            },
+            Self::FLEX_END | Self::FLOW_END => {
+                if flow_alignment_enabled() {
+                    Self::FLOW_END
+                } else {
+                    Self::FLEX_END
+                }
+            },
             value => value,
         };
         self.with_value(value)
@@ -145,7 +148,7 @@ impl ToCss for AlignFlags {
         W: Write,
     {
         let flags = self.flags();
-        let value = self.keyword();
+        let value = self.value();
         match flags {
             AlignFlags::LEGACY => {
                 dest.write_str("legacy")?;
@@ -427,7 +430,7 @@ impl SelfAlignment {
     /// Performs a flip of the position, that is, for self-start we return self-end, for left
     /// we return right, etc.
     pub fn flip_position(self) -> Self {
-        let flipped_value = match self.0.keyword() {
+        let flipped_value = match self.0.value() {
             AlignFlags::START => AlignFlags::END,
             AlignFlags::END => AlignFlags::START,
             AlignFlags::FLEX_START => AlignFlags::FLEX_END,

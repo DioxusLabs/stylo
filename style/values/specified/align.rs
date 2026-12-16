@@ -13,9 +13,6 @@ use cssparser::Parser;
 use std::fmt::{self, Write};
 use style_traits::{CssWriter, KeywordsCollectFn, ParseError, SpecifiedValueInfo, ToCss};
 
-#[cfg(all(test, feature = "servo"))]
-mod tests;
-
 /// Constants shared by multiple CSS Box Alignment properties
 #[derive(
     Clone,

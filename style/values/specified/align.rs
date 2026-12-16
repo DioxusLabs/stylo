@@ -13,6 +13,11 @@ use cssparser::Parser;
 use std::fmt::{self, Write};
 use style_traits::{CssWriter, KeywordsCollectFn, ParseError, SpecifiedValueInfo, ToCss};
 
+#[inline]
+fn flow_alignment_enabled() -> bool {
+    crate::pref!("layout.css.flow-alignment.enabled", gecko = false)
+}
+
 /// Constants shared by multiple CSS Box Alignment properties
 #[derive(
     Clone,
@@ -707,11 +712,6 @@ fn list_overflow_position_keywords(f: KeywordsCollectFn) {
 enum AllowAnchorCenter {
     No,
     Yes,
-}
-
-#[inline]
-fn flow_alignment_enabled() -> bool {
-    crate::pref!("layout.css.flow-alignment.enabled", gecko = false)
 }
 
 // <self-position> | left | right in the inline axis.

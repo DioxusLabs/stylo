@@ -37,8 +37,8 @@ pub use super::specified::{ContentDistribution, ItemPlacement, SelfAlignment};
 #[repr(C)]
 #[typed(todo_derive_fields)]
 pub struct ComputedJustifyItems {
-    /// The specified value for the property. Can contain the bare `legacy`
-    /// keyword.
+    /// The specified value with alignment aliases canonicalized. Can contain
+    /// the bare `legacy` keyword.
     #[css(skip)]
     pub specified: specified::JustifyItems,
     /// The computed value for the property. Cannot contain the bare `legacy`
@@ -63,11 +63,11 @@ impl ToComputedValue for specified::JustifyItems {
     type ComputedValue = JustifyItems;
 
     /// <https://drafts.csswg.org/css-align/#valdef-justify-items-legacy>
-    fn to_computed_value(&self, _context: &Context) -> JustifyItems {
+    fn to_computed_value(&self, context: &Context) -> JustifyItems {
         use crate::values::specified::align;
-        let specified = *self;
-        let computed = if (self.0).0 != align::AlignFlags::LEGACY {
-            *self
+        let specified = Self(self.0.to_computed_value(context));
+        let computed = if (specified.0).0 != align::AlignFlags::LEGACY {
+            specified
         } else {
             // If the inherited value of `justify-items` includes the
             // `legacy` keyword, `legacy` computes to the inherited value, but

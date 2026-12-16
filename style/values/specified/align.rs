@@ -709,7 +709,7 @@ enum AllowAnchorCenter {
 
 #[inline]
 fn flow_alignment_enabled() -> bool {
-    crate::pref!("layout.css.flow-relative-alignment.enabled", gecko = false)
+    crate::pref!("layout.css.flow-alignment.enabled", gecko = false)
 }
 
 fn list_flow_alignment_keywords(f: KeywordsCollectFn) {
